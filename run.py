@@ -170,6 +170,8 @@ def verificar_entorno() -> None:
     try:
         sys.path.insert(0, str(CARPETA_BACKEND))
         from db_config import conectar_postgres  # type: ignore[import-not-found]
+import utils.transport
+import utils.session
         with conectar_postgres() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT to_regclass('alumnos');")

@@ -62,6 +62,123 @@
       fill: var(--sf-text-sm);
       font-weight: 600;
     }
+
+    /* Estilos del Asistente de IA (Chat Orquestador) */
+    .sf-chat-box {
+      min-height: 380px;
+      max-height: 520px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 18px;
+      background: #fafaf9;
+      border: 1px solid var(--sf-border, #e7e5e4);
+      border-radius: 12px;
+      scroll-behavior: smooth;
+    }
+    .sf-chat-chip {
+      background: #ffffff;
+      border: 1px solid var(--sf-border, #e7e5e4);
+      border-radius: 16px;
+      padding: 5px 12px;
+      font-size: 0.78rem;
+      color: var(--sf-text, #1c1917);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .sf-chat-chip:hover {
+      background: var(--sf-blue-50, #eff6ff);
+      border-color: var(--sf-blue-400, #60a5fa);
+      color: var(--sf-blue-700, #1d4ed8);
+    }
+    .sf-msg {
+      display: flex;
+      gap: 12px;
+      max-width: 85%;
+      animation: sf-card-in 0.25s ease both;
+    }
+    .sf-msg-agent {
+      align-self: flex-start;
+    }
+    .sf-msg-user {
+      align-self: flex-end;
+      flex-direction: row-reverse;
+    }
+    .sf-msg-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .sf-msg-agent .sf-msg-avatar {
+      background: var(--sf-blue-100, #dbeafe);
+      color: var(--sf-blue-700, #1d4ed8);
+    }
+    .sf-msg-user .sf-msg-avatar {
+      background: #334155;
+      color: #f8fafc;
+    }
+    .sf-msg-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sf-msg-user .sf-msg-body {
+      align-items: flex-end;
+    }
+    .sf-msg-author {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--sf-muted, #78716c);
+      padding: 0 4px;
+    }
+    .sf-msg-text {
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 0.92rem;
+      line-height: 1.55;
+      word-break: break-word;
+    }
+    .sf-msg-agent .sf-msg-text {
+      background: #ffffff;
+      color: var(--sf-text, #1c1917);
+      border: 1px solid var(--sf-border, #e7e5e4);
+      border-top-left-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .sf-msg-user .sf-msg-text {
+      background: var(--sf-blue-600, #2563eb);
+      color: #ffffff;
+      border-top-right-radius: 4px;
+      box-shadow: 0 1px 3px rgba(37,99,235,0.25);
+    }
+    .sf-thinking-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 4px;
+    }
+    .sf-thinking-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--sf-blue-600, #2563eb);
+      border-radius: 50%;
+      animation: sf-pulse 1.2s infinite ease-in-out;
+    }
+    .sf-thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+    .sf-thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes sf-pulse {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1.1); opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -117,14 +234,79 @@
           aria-label="Vistas de analítica académica"
           class="sf-tablist"
         >
-          <button type="button" role="tab" id="tab-riesgo"     aria-selected="true"  tabindex="0"  class="sf-tab">Alumnos en Riesgo (&lt; 25%)</button>
-          <button type="button" role="tab" id="tab-temas"      aria-selected="false" tabindex="-1" class="sf-tab">Asignaturas Críticas</button>
-          <button type="button" role="tab" id="tab-validacion" aria-selected="false" tabindex="-1" class="sf-tab">Validación del Índice</button>
-          <button type="button" role="tab" id="tab-simulador"  aria-selected="false" tabindex="-1" class="sf-tab">Simulador de Intervención</button>
+          <button type="button" role="tab" id="tab-chat"        aria-selected="true"  tabindex="0"  class="sf-tab">🤖 Asistente de IA (Chat)</button>
+          <button type="button" role="tab" id="tab-riesgo"      aria-selected="false" tabindex="-1" class="sf-tab">Alumnos en Riesgo (&lt; 25%)</button>
+          <button type="button" role="tab" id="tab-temas"       aria-selected="false" tabindex="-1" class="sf-tab">Asignaturas Críticas</button>
+          <button type="button" role="tab" id="tab-validacion"  aria-selected="false" tabindex="-1" class="sf-tab">Validación del Índice</button>
+          <button type="button" role="tab" id="tab-simulador"   aria-selected="false" tabindex="-1" class="sf-tab">Simulador de Intervención</button>
         </div>
 
+        <!-- PESTAÑA CHAT: Asistente de IA Orquestador (por defecto) -->
+        <section role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" style="padding:24px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <h3 class="sf-h2" style="margin:0;">Asistente de IA Inteligente</h3>
+                <span class="sf-badge sf-badge-blue" style="font-size:0.75rem;">Agente Orquestador</span>
+              </div>
+              <p class="sf-body" style="margin-top:4px;color:var(--sf-muted);">
+                Interactúa en lenguaje natural para consultar rankings de asignaturas, generar reportes PDF institucionales o solicitar planes de acción y diagnósticos pedagógicos mediante RAG.
+              </p>
+            </div>
+          </div>
+
+          <!-- Sugerencias rápidas -->
+          <div style="margin-bottom:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.8rem;font-weight:600;color:var(--sf-muted);">💡 Sugerencias:</span>
+            <button type="button" class="sf-chat-chip" data-prompt="¿Cuáles son las materias críticas con peor rendimiento?">📊 Materias críticas</button>
+            <button type="button" class="sf-chat-chip" data-prompt="Genera el reporte PDF de alertas">📄 Generar Reporte PDF</button>
+            <button type="button" class="sf-chat-chip" data-prompt="Analiza al alumno A003 y sugiere un plan de acción pedagógico">🔍 Analizar alumno A003</button>
+            <button type="button" class="sf-chat-chip" data-prompt="¿Qué estrategias pedagógicas recomiendas para elevar la participación?">🧠 Estrategias RAG</button>
+          </div>
+
+          <!-- Contenedor del historial del chat -->
+          <div id="chat-historial" class="sf-chat-box" aria-live="polite" aria-label="Historial de mensajes con el asistente">
+            <!-- Mensaje inicial de bienvenida del Agente -->
+            <div class="sf-msg sf-msg-agent">
+              <div class="sf-msg-avatar" aria-hidden="true">🤖</div>
+              <div class="sf-msg-body">
+                <div class="sf-msg-author">Agente Orquestador · STACKFORGE</div>
+                <div class="sf-msg-text">
+                  ¡Hola! Soy el Agente Inteligente de la plataforma. Tengo acceso a las herramientas del sistema y puedo ayudarte con:
+                  <ul style="margin:8px 0 4px 18px;padding:0;line-height:1.6;">
+                    <li><strong>Ranking y estadísticas:</strong> Pregúntame por las <em>materias críticas</em> o de <em>peor rendimiento</em>.</li>
+                    <li><strong>Reportes formales:</strong> Pídeme <em>generar el reporte PDF</em> de alertas institucionales.</li>
+                    <li><strong>Diagnóstico y RAG:</strong> Pide un plan de acción para un estudiante (ej. <em>"Analiza a A003"</em>) o estrategias de aprendizaje activo.</li>
+                  </ul>
+                  ¿En qué puedo apoyarte hoy?
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Formulario de envío -->
+          <form id="form-chat-agente" style="display:flex;gap:10px;margin-top:14px;" autocomplete="off">
+            <label for="input-chat-agente" class="sr-only">Mensaje para el Asistente de IA</label>
+            <input
+              type="text"
+              id="input-chat-agente"
+              placeholder="Escribe tu consulta aquí (ej. '¿Cuáles son los temas a repasar?', 'Crear PDF', 'Analiza a A001')..."
+              class="sf-input"
+              style="flex:1;"
+              required
+            />
+            <button type="submit" id="btn-chat-enviar" class="sf-btn sf-btn-primary" style="display:inline-flex;align-items:center;gap:8px;padding:0 22px;white-space:nowrap;">
+              <span id="btn-chat-texto">Enviar</span>
+              <svg id="btn-chat-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </form>
+        </section>
+
         <!-- PESTAÑA 1: Alumnos en riesgo — tarjetas de alumno -->
-        <section role="tabpanel" id="panel-riesgo" aria-labelledby="tab-riesgo" style="padding:24px;">
+        <section role="tabpanel" id="panel-riesgo" aria-labelledby="tab-riesgo" hidden style="padding:24px;">
 
           <!-- KPIs -->
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:28px;">
@@ -1186,6 +1368,168 @@
         simSubmitBtn.textContent = "Generar Plan de Intervención";
       }
     });
+
+    // ==================== 8. ASISTENTE DE IA (CHAT ORQUESTADOR) ====================
+    const chatForm = document.getElementById("form-chat-agente");
+    const chatInput = document.getElementById("input-chat-agente");
+    const chatHistorial = document.getElementById("chat-historial");
+    const chatSubmitBtn = document.getElementById("btn-chat-enviar");
+    const chatBtnTexto = document.getElementById("btn-chat-texto");
+    const chatBtnIcon = document.getElementById("btn-chat-icon");
+
+    // Chips de sugerencias rápidas
+    document.querySelectorAll(".sf-chat-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        chatInput.value = chip.dataset.prompt;
+        chatInput.focus();
+      });
+    });
+
+    function scrollChatAlFinal() {
+      if (chatHistorial) {
+        chatHistorial.scrollTop = chatHistorial.scrollHeight;
+      }
+    }
+
+    function escaparHTML(texto) {
+      const d = document.createElement("div");
+      d.textContent = String(texto ?? "");
+      return d.innerHTML;
+    }
+
+    function formatearTextoMarkdown(texto) {
+      if (!texto) return "";
+      let html = escaparHTML(texto);
+      // Enlaces Markdown [Texto](url) -> <a>
+      html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, p1, p2) => {
+        const esPdf = p2.endsWith(".pdf") || p2.includes("/reports/");
+        const icono = esPdf ? "📥 " : "🔗 ";
+        return `<a href="${p2}" target="_blank" download class="sf-btn sf-btn-sm sf-btn-primary" style="display:inline-flex;align-items:center;gap:6px;margin:6px 0;text-decoration:none;">${icono}${p1}</a>`;
+      });
+      // Negritas **texto**
+      html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      // Cursiva *texto*
+      html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      // Saltos de línea
+      html = html.replace(/\r?\n/g, "<br>");
+      return html;
+    }
+
+    function agregarMensajeUsuario(texto) {
+      const msgDiv = document.createElement("div");
+      msgDiv.className = "sf-msg sf-msg-user";
+      msgDiv.innerHTML = `
+        <div class="sf-msg-avatar" aria-hidden="true">👤</div>
+        <div class="sf-msg-body">
+          <div class="sf-msg-author">Docente</div>
+          <div class="sf-msg-text">${escaparHTML(texto)}</div>
+        </div>
+      `;
+      chatHistorial.appendChild(msgDiv);
+      scrollChatAlFinal();
+    }
+
+    function mostrarMensajePensando() {
+      const thinkingDiv = document.createElement("div");
+      thinkingDiv.id = "chat-thinking-indicator";
+      thinkingDiv.className = "sf-msg sf-msg-agent";
+      thinkingDiv.innerHTML = `
+        <div class="sf-msg-avatar" aria-hidden="true">🤖</div>
+        <div class="sf-msg-body">
+          <div class="sf-msg-author">Agente Orquestador</div>
+          <div class="sf-msg-text" style="display:flex;align-items:center;gap:8px;">
+            <span>Agente está pensando...</span>
+            <span class="sf-thinking-dots" aria-hidden="true">
+              <span class="sf-thinking-dot"></span>
+              <span class="sf-thinking-dot"></span>
+              <span class="sf-thinking-dot"></span>
+            </span>
+          </div>
+        </div>
+      `;
+      chatHistorial.appendChild(thinkingDiv);
+      scrollChatAlFinal();
+    }
+
+    function eliminarMensajePensando() {
+      const indicator = document.getElementById("chat-thinking-indicator");
+      if (indicator) indicator.remove();
+    }
+
+    function agregarMensajeAgente(data) {
+      const msgDiv = document.createElement("div");
+      msgDiv.className = "sf-msg sf-msg-agent";
+
+      const toolBadge = data.tool_used && data.tool_used !== "ninguna"
+        ? `<span class="sf-badge sf-badge-blue" style="font-size:0.68rem;margin-left:6px;">🛠️ ${escaparHTML(data.tool_used)}</span>`
+        : "";
+
+      let cuerpo = formatearTextoMarkdown(data.response_text || data.respuesta || "Sin respuesta del agente.");
+
+      // Si la respuesta es de tipo generar_pdf y trae ruta_relativa
+      if (data.tool_used === "generar_pdf" && data.response_data && data.response_data.ruta_relativa) {
+        if (!cuerpo.includes("<a href=")) {
+          const ruta = data.response_data.ruta_relativa;
+          const nombre = data.response_data.nombre_archivo || "Descargar Reporte PDF";
+          cuerpo += `<br><a href="${ruta}" download target="_blank" class="sf-btn sf-btn-sm sf-btn-primary" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;text-decoration:none;">📥 ${escaparHTML(nombre)}</a>`;
+        }
+      }
+
+      msgDiv.innerHTML = `
+        <div class="sf-msg-avatar" aria-hidden="true">🤖</div>
+        <div class="sf-msg-body">
+          <div class="sf-msg-author">Agente Orquestador ${toolBadge}</div>
+          <div class="sf-msg-text">${cuerpo}</div>
+        </div>
+      `;
+      chatHistorial.appendChild(msgDiv);
+      scrollChatAlFinal();
+    }
+
+    if (chatForm) {
+      chatForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const pregunta = chatInput.value.trim();
+        if (!pregunta) return;
+
+        // 1. Añadir mensaje de usuario al historial y limpiar input
+        agregarMensajeUsuario(pregunta);
+        chatInput.value = "";
+
+        // 2. Estado de carga en el botón
+        chatSubmitBtn.disabled = true;
+        chatBtnTexto.textContent = "Pensando...";
+        chatBtnIcon.innerHTML = `<circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="10"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></circle>`;
+
+        // 3. Mostrar indicador de pensando
+        mostrarMensajePensando();
+
+        try {
+          const res = await fetch(`${API_BASE}/agente/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pregunta }),
+          });
+
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          eliminarMensajePensando();
+          agregarMensajeAgente(data);
+        } catch (err) {
+          eliminarMensajePensando();
+          agregarMensajeAgente({
+            tool_used: "error",
+            response_text: `⚠️ No se pudo contactar al Agente Orquestador en \`/agente/chat\` (${err.message}). Por favor verifica que el backend FastAPI esté ejecutándose en el puerto 8000.`,
+          });
+        } finally {
+          // 4. Restaurar botón a su estado normal
+          chatSubmitBtn.disabled = false;
+          chatBtnTexto.textContent = "Enviar";
+          chatBtnIcon.innerHTML = `<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>`;
+          chatInput.focus();
+        }
+      });
+    }
   </script>
 </body>
 </html>

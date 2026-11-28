@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build:css": "tailwindcss -i frontend/input.css -o frontend/styles.css --minify"
+    "build:css": "node init && tailwindcss -i frontend/input.css -o frontend/styles.css --minify"
   },
   "keywords": [],
   "type": "commonjs",

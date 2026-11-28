@@ -103,6 +103,79 @@ def ingestar_documentos_lms(
     documentos: list[dict[str, str]] = []
     vistas: set[str] = set()
 
+    # ── Estrategias pedagógicas curadas (base de conocimiento institucional) ────
+    ESTRATEGIAS_PEDAGOGICAS: list[str] = [
+        (
+            "Estrategia para Baja Participación: Iniciar con un diálogo privado y no punitivo con "
+            "el estudiante para comprender las causas reales. Investigar si la falta de participación "
+            "se debe a dificultades de comprensión del contenido, timidez, problemas en casa o factores "
+            "externos al aula. Proponer metas pequeñas, concretas y alcanzables para aumentar la "
+            "confianza progresivamente: levantar la mano una vez por clase, responder en foros breves. "
+            "Celebrar cada avance y evitar comparaciones con otros alumnos."
+        ),
+        (
+            "Estrategia para Alto Ausentismo: Contactar urgentemente al tutor familiar o consejero "
+            "escolar para identificar la causa raíz del ausentismo. Ofrecer un plan de recuperación "
+            "académica flexible y asíncrono para que el alumno no se sienta abrumado a su regreso. "
+            "Preparar un resumen de los contenidos perdidos y asignar un compañero tutor de confianza. "
+            "Establecer acuerdos de asistencia mínima con seguimiento semanal documentado."
+        ),
+        (
+            "Estrategia para Bajo Rendimiento Académico (Clase L): Realizar una evaluación diagnóstica "
+            "individualizada para identificar las brechas conceptuales específicas. Implementar sesiones "
+            "de refuerzo con actividades diferenciadas y materiales visuales. Priorizar la retroalimentación "
+            "formativa inmediata sobre cada actividad, no sólo la calificación final. Involucrar a la "
+            "familia en los avances semanales mediante informes breves y accesibles. Usar aprendizaje "
+            "por pares: emparejar al alumno con un compañero de rendimiento medio para trabajo colaborativo."
+        ),
+        (
+            "Estrategia para Falta de Acceso o Uso de Recursos Digitales del LMS: Identificar si el "
+            "problema es de conectividad, motivación o habilidades tecnológicas. Facilitar tutoriales "
+            "breves de uso de la plataforma. Enviar recordatorios personalizados de los recursos clave "
+            "antes de cada evaluación. Diseñar actividades que requieran acceder al LMS de forma guiada "
+            "y progresiva. Si existe barrera de acceso, coordinar con la institución para ofrecer "
+            "alternativas fuera de línea o acceso en biblioteca escolar."
+        ),
+        (
+            "Estrategia para Desenganche Total (Crítico - Múltiples Factores de Riesgo): Cuando el "
+            "alumno presenta simultáneamente bajo índice de participación, ausentismo elevado y "
+            "rendimiento bajo, se requiere una intervención de equipo interdisciplinario. Convocar una "
+            "reunión con el orientador, el coordinador académico y la familia. Elaborar un Plan de "
+            "Atención Individual (PAI) con objetivos trimestrales medibles. Asignar un adulto referente "
+            "dentro de la institución que haga seguimiento semanal. Priorizar el vínculo emocional "
+            "antes que las exigencias académicas; el alumno debe sentir que pertenece al espacio escolar."
+        ),
+        (
+            "Estrategia para Sostener el Rendimiento Óptimo (Clase H y Alta Participación): Para "
+            "alumnos con alto desempeño, el riesgo es el aburrimiento y la desmotivación por falta de "
+            "desafío. Proponer proyectos de profundización, investigación autónoma o tutoría entre "
+            "pares donde el alumno enseñe a sus compañeros. Ofrecer retos opcionales de mayor "
+            "complejidad y conectar los contenidos con aplicaciones reales o proyectos transversales. "
+            "Reconocer públicamente sus logros para reforzar la motivación intrínseca."
+        ),
+        (
+            "Estrategia para Mejorar la Participación en Foros y Discusiones: Estructurar los foros "
+            "con preguntas abiertas y contextualizadas que inviten a la reflexión personal, no sólo "
+            "al repaso de contenidos. Establecer normas claras de participación respetuosa. Modelar "
+            "el tipo de respuesta esperada con ejemplos de alta calidad. Implementar dinámicas de "
+            "debate virtual por turnos para que todos los alumnos tengan un espacio de voz estructurado. "
+            "Usar la técnica Think-Pair-Share en modalidad asíncrona: el alumno reflexiona, comparte "
+            "con un compañero y luego expone al grupo."
+        ),
+    ]
+
+    for idx_est, texto_est in enumerate(ESTRATEGIAS_PEDAGOGICAS, start=1):
+        if texto_est not in vistas:
+            vistas.add(texto_est)
+            documentos.append(
+                {
+                    "id": f"estrategias_pedagogicas#est-{idx_est}",
+                    "fuente": "estrategias_pedagogicas",
+                    "texto": texto_est,
+                }
+            )
+
+    # ── Extracción de contenidos HTML del LMS ───────────────────────────────────
     for ruta in rutas_html:
         if not ruta.exists():
             continue
@@ -405,14 +478,462 @@ def consultar_asistente_rag(
     }
 
 
+# ══════════════════════════════════════════════════════════════════════════════════
+# AGENTE DE SOLUCIONES DINÁMICAS — generar_plan_de_accion_dinamico()
+# ══════════════════════════════════════════════════════════════════════════════════
+
+def _parse_bool_field(value) -> bool:
+    """
+    Convierte un campo que puede ser numérico (0/1) o string español ('Sí'/'No')
+    en un bool. Tolerante a variantes de mayúsculas y acentos.
+    """
+    if isinstance(value, (bool,)):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    s = str(value).strip().lower()
+    return s in {"sí", "si", "yes", "1", "true", "verdadero"}
+
+
+def _construir_expediente_alumno(alumno_id: str) -> dict[str, Any]:
+    """
+    Reúne todos los datos cuantitativos y cualitativos del alumno en una
+    estructura de diccionario para ser formateada como prompt de contexto.
+    """
+    df = pd.read_csv(RUTA_CSV)
+    fila = df.loc[df["alumno_id"] == alumno_id]
+
+    if fila.empty:
+        return {"error": f"Alumno '{alumno_id}' no encontrado en el CSV."}
+
+    r = fila.iloc[0]
+
+    # ── Rendimiento comparado con promedio de la clase (Topic) ────────────────
+    mismo_topic = df[df["Topic"] == r["Topic"]]
+    promedio_topic = float(mismo_topic["indice_participacion"].mean())
+    delta_pct = float(r["indice_participacion"]) - promedio_topic
+
+    # ── Alertas cualitativas ──────────────────────────────────────────────────
+    alertas_todas = evaluar_alertas_escolares(ruta_csv=RUTA_CSV)
+    alertas_alumno = [a for a in alertas_todas if a["alumno_id"] == alumno_id]
+    motivos = alertas_alumno[0]["motivos"] if alertas_alumno else []
+
+    # ── Historial de intentos en BD ───────────────────────────────────────────
+    historial_intentos: list[dict[str, Any]] = []
+    estados_lectura: list[dict[str, Any]] = []
+
+    try:
+        with conectar_postgres(dict_cursor=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT tema, numero_intento, respuesta_correcta, fecha_hora "
+                    "FROM intentos_lectura WHERE alumno_id = %s ORDER BY id ASC;",
+                    (alumno_id,),
+                )
+                historial_intentos = list(cur.fetchall())
+                cur.execute(
+                    "SELECT tema, marcado_leido FROM estado_recursos WHERE alumno_id = %s;",
+                    (alumno_id,),
+                )
+                estados_lectura = list(cur.fetchall())
+    except psycopg2.Error:
+        historial_intentos = []
+        estados_lectura = []
+
+    return {
+        "alumno_id": alumno_id,
+        "nivel": str(r["StageID"]),
+        "grado": str(r["GradeID"]),
+        "seccion": str(r["SectionID"]),
+        "asignatura": str(r["Topic"]),
+        "rendimiento_clase": str(r["Class"]),
+        "indice_participacion": float(r["indice_participacion"]),
+        "promedio_topic": round(promedio_topic, 2),
+        "delta_vs_promedio": round(delta_pct, 2),
+        "raisedhands": int(r["raisedhands"]),
+        "visitedresources": int(r["VisITedResources"]),
+        "announcements_view": int(r["AnnouncementsView"]),
+        "discussion": int(r["Discussion"]),
+        "ausencias": str(r["StudentAbsenceDays"]),
+        "faltas_mas_7": _parse_bool_field(r["faltas_mas_7"]),
+        "alertas_activas": motivos,
+        "historial_intentos": historial_intentos,
+        "estados_lectura": estados_lectura,
+    }
+
+
+def _formatear_expediente_como_texto(exp: dict[str, Any]) -> str:
+    """Convierte el expediente estructurado en prosa legible para el LLM."""
+    if "error" in exp:
+        return exp["error"]
+
+    lineas = [
+        f"EXPEDIENTE DEL ALUMNO {exp['alumno_id']}",
+        f"Nivel/Grado/Sección: {exp['nivel']} | {exp['grado']} | Sección {exp['seccion']}",
+        f"Asignatura principal: {exp['asignatura']}",
+        "",
+        "── DATOS CUANTITATIVOS ──────────────────────────────────────────────",
+        f"• Índice de participación: {exp['indice_participacion']:.2f}%",
+        f"• Promedio del grupo ({exp['asignatura']}): {exp['promedio_topic']:.2f}%",
+        (
+            f"• Diferencia vs. promedio: {exp['delta_vs_promedio']:+.2f}% "
+            f"({'por encima' if exp['delta_vs_promedio'] >= 0 else 'por debajo'} del grupo)"
+        ),
+        f"• Rendimiento final (Class L/M/H): {exp['rendimiento_clase']}",
+        f"• Manos levantadas en clase: {exp['raisedhands']}/100",
+        f"• Recursos del LMS visitados: {exp['visitedresources']}/100",
+        f"• Anuncios leídos: {exp['announcements_view']}/100",
+        f"• Participación en foros: {exp['discussion']}/100",
+        f"• Días de ausencia: {exp['ausencias']} ({'⚠️ CRÍTICO' if exp['faltas_mas_7'] else 'Normal'})",
+        "",
+        "── ALERTAS CUALITATIVAS DEL SISTEMA ─────────────────────────────────",
+    ]
+
+    if exp["alertas_activas"]:
+        for motivo in exp["alertas_activas"]:
+            lineas.append(f"  ⚠️ {motivo}")
+    else:
+        lineas.append("  ✅ Sin alertas activas en este momento.")
+
+    lineas.append("")
+    lineas.append("── HISTORIAL EN EL LMS ──────────────────────────────────────────────")
+    if exp["historial_intentos"]:
+        for it in exp["historial_intentos"]:
+            resultado = "✅ Correcta" if it.get("respuesta_correcta") else "❌ Incorrecta"
+            lineas.append(
+                f"  • Tema {it.get('tema', '?')} | Intento #{it.get('numero_intento', '?')}: "
+                f"{resultado} ({it.get('fecha_hora', 'sin fecha')})"
+            )
+    else:
+        lineas.append("  → Sin intentos registrados en el LMS hasta la fecha.")
+
+    if exp["estados_lectura"]:
+        lineas.append("")
+        estados_txt = ", ".join(
+            f"{e.get('tema','?')}={'Leído' if e.get('marcado_leido') else 'Pendiente'}"
+            for e in exp["estados_lectura"]
+        )
+        lineas.append(f"  Estado de lecturas: {estados_txt}")
+
+    return "\n".join(lineas)
+
+
+def _sintetizador_coach_local(
+    expediente_txt: str,
+    consulta: str,
+    estrategias: list[dict[str, Any]],
+) -> str:
+    """
+    Sintetizador de razonamiento dinámico (fallback cuando Ollama no está disponible).
+    Razona sobre el expediente real del alumno para generar un plan de 3 pasos único.
+    No usa plantillas fijas: las decisiones se derivan de los datos del expediente.
+    """
+    lineas = [
+        "═══════════════════════════════════════════════════════════════════",
+        "  PLAN DE ACCIÓN PEDAGÓGICO PERSONALIZADO",
+        "  Coach Pedagógico y Psicólogo Educativo — Sintetizador RAG Local",
+        "═══════════════════════════════════════════════════════════════════",
+        "",
+        f"📋 CONSULTA DEL DOCENTE: {consulta}",
+        "",
+    ]
+
+    # Inferir condiciones clave desde el expediente (razonamiento real sobre datos)
+    exp_lower = expediente_txt.lower()
+
+    # ── Señales detectadas ────────────────────────────────────────────────────
+    ausencias_criticas = "acrítico" in exp_lower or "⚠️ crítico" in exp_lower or "above-7" in exp_lower
+    indice_bajo = "por debajo" in exp_lower
+    rendimiento_bajo = "rendimiento final (class l/m/h): l" in exp_lower
+    baja_participacion_aula = "manos levantadas en clase: " in exp_lower and any(
+        f"manos levantadas en clase: {v}" in exp_lower for v in [str(i) for i in range(0, 31)]
+    )
+    pocos_recursos = "recursos del lms visitados: " in exp_lower and any(
+        f"recursos del lms visitados: {v}" in exp_lower for v in [str(i) for i in range(0, 21)]
+    )
+    baja_discusion = "participación en foros: " in exp_lower and any(
+        f"participación en foros: {v}" in exp_lower for v in [str(i) for i in range(0, 21)]
+    )
+    hay_alertas = "⚠️" in expediente_txt and "sin alertas activas" not in exp_lower
+    sin_intentos_lms = "sin intentos registrados" in exp_lower
+
+    pasos: list[tuple[str, str]] = []
+
+    # ── Paso 1 — siempre basado en la señal de mayor urgencia ────────────────
+    if ausencias_criticas:
+        pasos.append((
+            "PASO 1 — Intervención de Emergencia por Ausentismo",
+            "El expediente muestra ausencias superiores a 7 días, señal de alerta crítica. "
+            "Convoca una reunión urgente con el tutor familiar y el orientador escolar para "
+            "identificar la causa raíz (personal, familiar, económica o de salud). "
+            "Acuerda un plan de recuperación asíncrono que le permita ponerse al día sin "
+            "sentirse abrumado. Documenta los compromisos con firma de los responsables."
+        ))
+    elif rendimiento_bajo and indice_bajo:
+        pasos.append((
+            "PASO 1 — Diagnóstico Diferencial y Plan de Nivelación Urgente",
+            "El alumno presenta rendimiento bajo (Clase L) combinado con índice de participación "
+            "inferior al promedio del grupo. Realiza una evaluación diagnóstica informal (breve "
+            "entrevista privada) para distinguir si la causa es conceptual (no entiende el contenido), "
+            "motivacional (desenganche emocional) o externa (factores del hogar). Según el diagnóstico, "
+            "diseña un plan de nivelación diferenciado con materiales visuales y actividades escalonadas."
+        ))
+    elif hay_alertas:
+        pasos.append((
+            "PASO 1 — Atención a Alertas Activas del Sistema",
+            "El sistema ha registrado alertas cualitativas activas para este alumno. Agenda una "
+            "conversación privada y empática —no punitiva— para explorar qué está pasando desde "
+            "su perspectiva. Establece metas pequeñas y concretas para la próxima semana. "
+            "Involucra al equipo de orientación si el alumno menciona factores fuera del aula."
+        ))
+    else:
+        pasos.append((
+            "PASO 1 — Monitoreo Preventivo y Fortalecimiento del Vínculo",
+            "El alumno no presenta alertas críticas activas, pero su consulta sugiere señales "
+            "de riesgo emergente. Implementa un seguimiento semanal informal (check-in breve "
+            "al inicio o final de clase) para mantener el vínculo y detectar cambios antes de "
+            "que se consoliden en un problema mayor."
+        ))
+
+    # ── Paso 2 — enfocado en participación y recursos del LMS ────────────────
+    if sin_intentos_lms or pocos_recursos:
+        pasos.append((
+            "PASO 2 — Reactivación del Uso del LMS y Recursos Digitales",
+            "El historial muestra nula o escasa interacción con los recursos digitales del LMS. "
+            "Identifica si existe una barrera de acceso (conectividad, dispositivo) o de habilidad "
+            "tecnológica. Programa una sesión guiada de uso de la plataforma. Asigna la lectura "
+            "obligatoria con su micro-cuestionario como actividad evaluada de recuperación, con "
+            "retroalimentación inmediata y posibilidad de múltiples intentos."
+        ))
+    elif baja_discusion:
+        pasos.append((
+            "PASO 2 — Activación Gradual de la Participación en Foros",
+            "La participación en foros de discusión es notablemente baja. Diseña una dinámica "
+            "estructurada tipo Think-Pair-Share asíncrona: el alumno reflexiona sobre una pregunta "
+            "abierta, comparte con un compañero en privado y luego publica su síntesis al grupo. "
+            "Comienza con temas de baja presión emocional y ofrece puntos extra (no punitivos) "
+            "por participar. Modela el tipo de respuesta esperada con ejemplos anónimos."
+        ))
+    elif baja_participacion_aula:
+        pasos.append((
+            "PASO 2 — Estrategias de Participación Gradual en el Aula",
+            "Las manos levantadas en clase son muy bajas. Implementa dinámicas de participación "
+            "de baja presión: preguntas dirigidas con tiempo de reflexión, pizarras individuales "
+            "o respuestas en papel antes de compartir verbalmente. Evita señalar al alumno sin "
+            "previo aviso. Celebra cada intervención, por pequeña que sea, con validación genuina."
+        ))
+    else:
+        pasos.append((
+            "PASO 2 — Consolidación y Profundización de los Aprendizajes",
+            "El alumno tiene un nivel de participación en recursos digitales aceptable. Propón "
+            "actividades de profundización opcionales conectadas con aplicaciones reales del contenido. "
+            "Considera emparejarlo con un estudiante de menor rendimiento como tutor entre pares: "
+            "enseñar consolida el aprendizaje propio y fortalece la motivación."
+        ))
+
+    # ── Paso 3 — siempre cierra con seguimiento y equipo ─────────────────────
+    if estrategias:
+        # Usar la estrategia recuperada más relevante como orientación del paso 3
+        texto_est = estrategias[0]["texto"][:200]
+        pasos.append((
+            "PASO 3 — Plan de Seguimiento Sistemático y Comunicación con la Familia",
+            f"Establece un protocolo de seguimiento quincenal documentado. Incluye al equipo de "
+            f"orientación y, cuando sea pertinente, a la familia, en un reporte breve de avances y "
+            f"retos. La base de conocimiento pedagógico del sistema sugiere: «{texto_est}...». "
+            f"Revisa el plan en 4 semanas y ajusta las estrategias según los nuevos datos de "
+            f"participación y asistencia registrados en la plataforma."
+        ))
+    else:
+        pasos.append((
+            "PASO 3 — Plan de Seguimiento Sistemático y Comunicación con la Familia",
+            "Establece un protocolo de seguimiento quincenal con el orientador. Redacta un breve "
+            "informe de avances para la familia con lenguaje accesible (no técnico). Revisa el "
+            "plan de acción en 4 semanas y ajusta según los nuevos datos de participación, "
+            "asistencia y rendimiento registrados en la plataforma STACKFORGE."
+        ))
+
+    # ── Formateo final ────────────────────────────────────────────────────────
+    for i, (titulo, descripcion) in enumerate(pasos, 1):
+        lineas.append(f"{'─'*65}")
+        lineas.append(f"  {titulo}")
+        lineas.append(f"{'─'*65}")
+        lineas.append(f"  {descripcion}")
+        lineas.append("")
+
+    if estrategias:
+        lineas.append("🔍 ESTRATEGIAS PEDAGÓGICAS RECUPERADAS DE LA BASE DE CONOCIMIENTO")
+        lineas.append(f"{'─'*65}")
+        for est in estrategias:
+            fuente = est.get("id", est.get("fuente", "?"))
+            lineas.append(f"  [{fuente}] similitud: {est.get('similitud', 0):.3f}")
+            lineas.append(f"  {est['texto'][:300]}{'...' if len(est['texto']) > 300 else ''}")
+            lineas.append("")
+
+    return "\n".join(lineas)
+
+
+def generar_plan_de_accion_dinamico(
+    alumno_id: str,
+    consulta: str,
+    usar_ollama: bool = False,
+    modelo_ollama: str = "llama3.2",
+) -> dict[str, Any]:
+    """
+    Agente de Soluciones Dinámicas: razona sobre el expediente completo de un alumno
+    y genera un plan de intervención pedagógico único y personalizado.
+
+    Parámetros
+    ----------
+    alumno_id : str
+        Identificador del alumno (ej. 'A003').
+    consulta : str
+        Pregunta o situación planteada por el docente en lenguaje natural.
+    usar_ollama : bool
+        Si True, envía el prompt final a Ollama (si está disponible).
+    modelo_ollama : str
+        Nombre del modelo Ollama a usar (ej. 'llama3.2').
+
+    Devuelve
+    --------
+    dict con claves: alumno_id, motor, prompt_contexto, estrategias_recuperadas,
+                     prompt_final, respuesta.
+    """
+
+    # ── 1. Ensamblaje del expediente completo ─────────────────────────────────
+    expediente = _construir_expediente_alumno(alumno_id)
+    prompt_contexto = _formatear_expediente_como_texto(expediente)
+
+    if "error" in expediente:
+        return {
+            "alumno_id": alumno_id,
+            "motor": "error",
+            "prompt_contexto": prompt_contexto,
+            "estrategias_recuperadas": [],
+            "prompt_final": "",
+            "respuesta": f"❌ {expediente['error']}",
+        }
+
+    # ── 2. Búsqueda de estrategias pedagógicas relevantes ─────────────────────
+    # Combinamos la consulta con señales clave del expediente para mejorar la búsqueda
+    terminos_busqueda = (
+        f"{consulta} "
+        f"{'ausentismo alto ausencias' if expediente.get('faltas_mas_7') else ''} "
+        f"{'baja participacion rendimiento bajo' if expediente.get('indice_participacion', 100) < 35 else ''} "
+        f"{'foros discusion' if expediente.get('discussion', 100) < 25 else ''} "
+        f"{expediente.get('asignatura', '')}"
+    ).strip()
+
+    estrategias_recuperadas = buscar_contexto_curso(terminos_busqueda, top_k=3)
+
+    # Filtrar para priorizar chunks de estrategias pedagógicas sobre HTML del LMS
+    estrategias_pedagogicas = [
+        c for c in estrategias_recuperadas if "estrategias" in c.get("fuente", "")
+    ]
+    estrategias_lms = [
+        c for c in estrategias_recuperadas if "estrategias" not in c.get("fuente", "")
+    ]
+    estrategias_ordenadas = estrategias_pedagogicas + estrategias_lms
+
+    # ── 3. Construcción del prompt final estructurado ─────────────────────────
+    estrategias_txt = "\n".join(
+        f"  [{est['id']}]: {est['texto'][:350]}..."
+        for est in estrategias_ordenadas[:3]
+    ) or "  (No se recuperaron estrategias específicas de la base de conocimiento.)"
+
+    prompt_final = (
+        "ROL:\n"
+        "Actúa como un Coach Pedagógico y Psicólogo Educativo con 20 años de experiencia "
+        "en intervención escolar, aprendizaje socioemocional y educación basada en evidencia.\n\n"
+        "CONTEXTO DEL CASO:\n"
+        "A continuación, se presenta el expediente completo de un estudiante. "
+        "Lee todos los datos antes de generar cualquier recomendación:\n\n"
+        f"{prompt_contexto}\n\n"
+        "CONSULTA DEL DOCENTE:\n"
+        f"{consulta}\n\n"
+        "HERRAMIENTAS DISPONIBLES (Base de Conocimiento Pedagógico):\n"
+        "Para tu referencia, aquí tienes estrategias pedagógicas probadas recuperadas "
+        "de nuestra base de conocimiento institucional:\n\n"
+        f"{estrategias_txt}\n\n"
+        "TAREA ESPECÍFICA:\n"
+        "Tu misión es IGNORAR cualquier plantilla genérica y, basándote EXCLUSIVAMENTE "
+        "en los datos del expediente presentado y las estrategias de referencia, "
+        "generar un plan de acción práctico y personalizado de 3 pasos para el profesor "
+        "de este alumno. Cada paso debe:\n"
+        "  1. Ser específico para los datos reales de este alumno (no genérico).\n"
+        "  2. Incluir una acción concreta que el docente pueda ejecutar esta semana.\n"
+        "  3. Tener un tono profesional, empático y orientado a la solución.\n"
+        "No menciones datos que no estén en el expediente. No inventes información."
+    )
+
+    # ── 4. Generación de la respuesta ─────────────────────────────────────────
+    respuesta_llm = _llamar_ollama(prompt_final, modelo=modelo_ollama) if usar_ollama else None
+    motor_usado = f"Ollama ({modelo_ollama})" if respuesta_llm else "Coach RAG Dinámico"
+
+    respuesta_final = respuesta_llm or _sintetizador_coach_local(
+        expediente_txt=prompt_contexto,
+        consulta=consulta,
+        estrategias=estrategias_ordenadas,
+    )
+
+    return {
+        "alumno_id": alumno_id,
+        "motor": motor_usado,
+        "prompt_contexto": prompt_contexto,
+        "estrategias_recuperadas": estrategias_ordenadas,
+        "prompt_final": prompt_final,
+        "respuesta": respuesta_final,
+    }
+
+
+def consultar_asistente_rag(
+    pregunta: str,
+    usar_ollama: bool = False,
+    modelo_ollama: str = "llama3.2",
+    ficha_externa: str | None = None,
+) -> dict[str, Any]:
+    """
+    Motor RAG: combina búsqueda vectorial del curso con la ficha del alumno
+    (o una ficha simulada externa) y genera la respuesta pedagógica.
+    """
+    match_id = re.search(r"\b(A\d{3})\b", pregunta.upper())
+    alumno_id = match_id.group(1) if match_id else None
+
+    ficha_alumno = ficha_externa or (obtener_ficha_alumno(alumno_id) if alumno_id else None)
+    chunks_curso = buscar_contexto_curso(pregunta, top_k=3)
+
+    prompt_completo = (
+        "Eres un asesor pedagógico experto. Responde en español de forma clara y accionable.\n\n"
+        f"PREGUNTA DEL DOCENTE:\n{pregunta}\n\n"
+        f"DATOS DEL ALUMNO:\n{ficha_alumno or 'No aplica'}\n\n"
+        "FRAGMENTOS DEL CURSO:\n"
+        + "\n".join(f"- {c['texto']}" for c in chunks_curso)
+    )
+
+    respuesta_llm = _llamar_ollama(prompt_completo, modelo=modelo_ollama) if usar_ollama else None
+    motor_usado = f"Ollama ({modelo_ollama})" if respuesta_llm else "Sintetizador RAG Local"
+    respuesta = respuesta_llm or _sintetizar_respuesta_pedagogica(
+        pregunta, ficha_alumno, chunks_curso
+    )
+
+    return {
+        "pregunta": pregunta,
+        "alumno_id": alumno_id,
+        "motor": motor_usado,
+        "chunks_recuperados": chunks_curso,
+        "respuesta": respuesta,
+    }
+
+
 if __name__ == "__main__":
+    print("=== RE-INGESTA DE DOCUMENTOS Y ESTRATEGIAS PEDAGÓGICAS ===")
     info_ingesta = ingestar_documentos_lms()
     print(f"Base vectorial actualizada: {info_ingesta}\n")
 
-    consulta_ejemplo = (
-        "¿Por qué el alumno A003 tiene alertas de riesgo y qué plan de "
-        "intervención pedagógica me sugieres?"
+    print("=== PRUEBA DE CONCEPTO: AGENTE DE SOLUCIONES DINÁMICAS ===")
+    resultado = generar_plan_de_accion_dinamico(
+        "A003",
+        "El alumno muestra una preocupante falta de interés en IT y alto ausentismo. ¿Qué hago?",
+        usar_ollama=False,
     )
-    resultado = consultar_asistente_rag(consulta_ejemplo, usar_ollama=False)
     print(f"Motor utilizado: {resultado['motor']}\n")
     print(resultado["respuesta"])

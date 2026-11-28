@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from agente_orquestador import ejecutar_consulta_orquestada
 from analisis_academico import (
     calcular_indice_participacion,
     calcular_temas_a_repasar,
@@ -68,6 +69,10 @@ class SimuladorIntervencionRequest(BaseModel):
     AnnouncementsView: int = Field(..., ge=0, le=100, examples=[8])
     Discussion: int = Field(..., ge=0, le=100, examples=[12])
     StudentAbsenceDays: str = Field(..., min_length=1, examples=["Above-7"])
+
+
+class ConsultaAgenteRequest(BaseModel):
+    pregunta: str = Field(..., min_length=1, examples=["¿Cuáles son las materias críticas a repasar?"])
 
 
 @app.on_event("startup")
@@ -218,6 +223,16 @@ def generar_plan_simulador(payload: SimuladorIntervencionRequest) -> dict[str, A
         "plan_intervencion": resultado_rag["respuesta"],
         "chunks_recuperados": resultado_rag["chunks_recuperados"],
     }
+
+
+@app.post("/agente/chat")
+def chat_agente_orquestador(payload: ConsultaAgenteRequest) -> dict[str, Any]:
+    """
+    Invoca al Agente Orquestador para resolver la consulta del docente
+    utilizando herramientas de análisis académico, generación de reportes PDF
+    o el motor RAG pedagógico.
+    """
+    return ejecutar_consulta_orquestada(payload.pregunta.strip())
 
 
 if __name__ == "__main__":
