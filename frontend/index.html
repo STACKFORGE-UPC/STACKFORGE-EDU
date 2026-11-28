@@ -4,587 +4,541 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vista Docente | Plataforma Educativa STACKFORGE</title>
+  <!-- Tailwind base compilado -->
   <link rel="stylesheet" href="styles.css">
+  <!-- Sistema de diseño STACKFORGE v2 -->
+  <link rel="stylesheet" href="styles_v2.css">
   <style>
-    [role="tab"] {
-      position: relative;
-    }
+    /* Ajustes de integración Tailwind + SF v2 */
+    body { background-color: var(--sf-bg); }
 
+    [role="tab"] { position: relative; }
     [role="tab"][aria-selected="true"] {
-      color: #0b57d0;
+      color: var(--sf-blue-700);
     }
-
     [role="tab"][aria-selected="true"]::after {
       content: "";
       position: absolute;
       inset: auto 0 0;
-      border-block-end: 3px solid #0b57d0;
+      border-block-end: 3px solid var(--sf-blue-600);
     }
-
     [role="tab"]:focus-visible,
     button:focus-visible,
     a:focus-visible,
     input:focus-visible {
-      outline: 3px solid #0b57d0;
+      outline: 2.5px solid var(--sf-blue-600);
       outline-offset: 2px;
     }
 
-    .gauge-arc {
-      transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+    dialog::backdrop {
+      background: rgb(10 10 10 / 0.5);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
     }
 
-    dialog::backdrop {
-      background-color: rgb(15 23 42 / 0.55);
-      backdrop-filter: blur(2px);
+    /* Gauge — zonas de color en el arco de fondo */
+    .gauge-zone-low    { stop-color: #ef4444; }
+    .gauge-zone-mid    { stop-color: #f59e0b; }
+    .gauge-zone-high   { stop-color: #10b981; }
+
+    /* Animación de entrada para las tarjetas de alumno */
+    @keyframes sf-card-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .sf-student-card { animation: sf-card-in 0.3s var(--sf-ease) both; }
+
+    /* Escalonado de animación para la cuadrícula */
+    .sf-student-card:nth-child(1)  { animation-delay: 0.04s; }
+    .sf-student-card:nth-child(2)  { animation-delay: 0.08s; }
+    .sf-student-card:nth-child(3)  { animation-delay: 0.12s; }
+    .sf-student-card:nth-child(4)  { animation-delay: 0.16s; }
+    .sf-student-card:nth-child(5)  { animation-delay: 0.20s; }
+    .sf-student-card:nth-child(6)  { animation-delay: 0.24s; }
+
+    /* Tooltip del marker del promedio */
+    .gauge-avg-label {
+      font-size: 9px;
+      fill: var(--sf-text-sm);
+      font-weight: 600;
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
-  <!-- Barra de navegación superior -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div
-          aria-hidden="true"
-          class="w-9 h-9 rounded-lg bg-blue-700 text-white font-bold flex items-center justify-center text-sm shrink-0"
-        >
-          SF
-        </div>
+<body>
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sf-header">
+    <div style="max-width:1152px;margin:0 auto;padding:0 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-height:62px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="sf-logo-mark" aria-hidden="true">SF</div>
         <div>
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-            STACKFORGE · Analítica y LMS
-          </p>
-          <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">
-            Plataforma Educativa Integral
-          </h1>
+          <p class="sf-label" style="color:var(--sf-blue-600);">STACKFORGE · Analítica y LMS</p>
+          <h1 class="sf-h2" style="margin:1px 0 0;">Plataforma Educativa Integral</h1>
         </div>
       </div>
 
-      <!-- Selector de rol -->
-      <nav aria-label="Selector de rol" class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
-        <button
-          type="button"
-          id="role-docente-btn"
-          aria-pressed="true"
-          class="px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors bg-white text-blue-700 shadow-sm"
-        >
-          Vista Docente
+      <!-- Selector de rol pill -->
+      <nav aria-label="Selector de rol" class="sf-role-switcher">
+        <button type="button" id="role-docente-btn" aria-pressed="true" class="sf-role-btn">
+          <span aria-hidden="true">🎓</span> Vista Docente
         </button>
-        <button
-          type="button"
-          id="role-alumno-btn"
-          aria-pressed="false"
-          class="px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors text-slate-600 hover:text-slate-900"
-        >
-          Portal Estudiante
+        <button type="button" id="role-alumno-btn" aria-pressed="false" class="sf-role-btn">
+          <span aria-hidden="true">👤</span> Portal Estudiante
         </button>
       </nav>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+  <main style="max-width:1152px;margin:0 auto;padding:28px 20px 48px;">
+
     <!-- ==================== VISTA DOCENTE ==================== -->
     <section id="view-docente" aria-labelledby="docente-heading">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-        <div>
-          <h2 id="docente-heading" class="text-xl font-bold text-slate-900">
-            Dashboard de Seguimiento Docente
-          </h2>
-          <p class="text-sm text-slate-600">
-            Monitoreo de riesgo académico, asignaturas críticas y validación estadística
-          </p>
-        </div>
 
+      <!-- Título + botón PDF -->
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px;">
+        <div>
+          <h2 id="docente-heading" class="sf-h1">Dashboard de Seguimiento Docente</h2>
+          <p class="sf-body" style="margin-top:4px;">Monitoreo de riesgo académico, asignaturas críticas y validación estadística.</p>
+        </div>
         <a
-          href="../reports/Reporte_Alertas_Docente.pdf"
+          href="/reports/Reporte_Alertas_Docente.pdf"
           download="Reporte_Alertas_Docente.pdf"
-          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors shadow-sm shrink-0"
+          class="sf-btn sf-btn-primary"
+          style="text-decoration:none;"
         >
-          <span aria-hidden="true">↓</span>
-          Descargar Reporte PDF
+          <span aria-hidden="true">↓</span> Descargar Reporte PDF
         </a>
       </div>
 
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
+      <!-- Panel con tabs -->
+      <div class="sf-card" style="overflow:hidden;">
         <div
           role="tablist"
           aria-label="Vistas de analítica académica"
-          class="flex overflow-x-auto border-b border-slate-200 px-2 sm:px-4"
+          class="sf-tablist"
         >
-          <button
-            type="button"
-            role="tab"
-            id="tab-riesgo"
-            aria-selected="true"
-            tabindex="0"
-            class="flex-none whitespace-nowrap px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-          >
-            Alumnos en Riesgo (&lt; 25%)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-temas"
-            aria-selected="false"
-            tabindex="-1"
-            class="flex-none whitespace-nowrap px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-          >
-            Asignaturas Críticas a Repasar
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-validacion"
-            aria-selected="false"
-            tabindex="-1"
-            class="flex-none whitespace-nowrap px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-          >
-            Validación del Índice
-          </button>
+          <button type="button" role="tab" id="tab-riesgo"     aria-selected="true"  tabindex="0"  class="sf-tab">Alumnos en Riesgo (&lt; 25%)</button>
+          <button type="button" role="tab" id="tab-temas"      aria-selected="false" tabindex="-1" class="sf-tab">Asignaturas Críticas</button>
+          <button type="button" role="tab" id="tab-validacion" aria-selected="false" tabindex="-1" class="sf-tab">Validación del Índice</button>
         </div>
 
-        <!-- Pestaña 1: Alumnos en riesgo -->
-        <section
-          role="tabpanel"
-          id="panel-riesgo"
-          aria-labelledby="tab-riesgo"
-          class="p-4 sm:p-6"
-        >
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <div class="rounded-lg border border-red-200 bg-red-50 p-4">
-              <p class="text-xs font-semibold uppercase text-red-700">Alumnos en riesgo</p>
-              <p id="kpi-riesgo-total" class="text-2xl font-bold text-red-900 mt-1">114</p>
-              <p class="text-xs text-red-700 mt-1">Índice de participación &lt; 25%</p>
+        <!-- PESTAÑA 1: Alumnos en riesgo — tarjetas de alumno -->
+        <section role="tabpanel" id="panel-riesgo" aria-labelledby="tab-riesgo" style="padding:24px;">
+
+          <!-- KPIs -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:28px;">
+            <div class="sf-kpi sf-kpi-red">
+              <span class="sf-kpi-label">Alumnos en riesgo</span>
+              <span class="sf-kpi-value" id="kpi-riesgo-total">114</span>
+              <span class="sf-kpi-desc">Índice de participación &lt; 25%</span>
             </div>
-            <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <p class="text-xs font-semibold uppercase text-amber-800">Tasa de alerta</p>
-              <p id="kpi-riesgo-pct" class="text-2xl font-bold text-amber-900 mt-1">23.8%</p>
-              <p class="text-xs text-amber-800 mt-1">Sobre 480 registros totales</p>
+            <div class="sf-kpi sf-kpi-amber">
+              <span class="sf-kpi-label">Tasa de alerta</span>
+              <span class="sf-kpi-value" id="kpi-riesgo-pct">23.8%</span>
+              <span class="sf-kpi-desc">Sobre 480 registros totales</span>
             </div>
-            <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p class="text-xs font-semibold uppercase text-slate-600">Asignatura más afectada</p>
-              <p class="text-2xl font-bold text-slate-900 mt-1">IT</p>
-              <p class="text-xs text-slate-600 mt-1">Menor promedio de participación (31.86)</p>
+            <div class="sf-kpi sf-kpi-blue">
+              <span class="sf-kpi-label">Asignatura más afectada</span>
+              <span class="sf-kpi-value">IT</span>
+              <span class="sf-kpi-desc">Promedio de participación: 31.86</span>
             </div>
           </div>
 
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <!-- Cabecera del listado -->
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;">
             <div>
-              <h3 class="text-base font-bold text-slate-900">Listado de Alumnos en Riesgo</h3>
-              <p id="riesgo-fuente-info" class="text-xs text-slate-500">
+              <h3 class="sf-h3">Listado de Alumnos en Riesgo</h3>
+              <p id="riesgo-fuente-info" class="sf-caption" style="margin-top:2px;">
                 Conectando con la API local o datos locales...
               </p>
             </div>
-            <div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <label for="filtro-riesgo" class="sr-only">Buscar por ID o asignatura</label>
               <input
                 id="filtro-riesgo"
                 type="search"
                 placeholder="Buscar ID o asignatura..."
-                class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white min-h-[40px]"
+                class="sf-input"
+                style="width:220px;"
               >
+              <div style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--sf-muted);">
+                <span id="vista-modo-label">Vista:</span>
+                <button type="button" id="btn-vista-cards" class="sf-btn sf-btn-primary sf-btn-sm" aria-pressed="true">Tarjetas</button>
+                <button type="button" id="btn-vista-tabla" class="sf-btn sf-btn-ghost sf-btn-sm" aria-pressed="false">Tabla</button>
+              </div>
             </div>
           </div>
 
-          <div class="overflow-x-auto rounded-lg border border-slate-200">
-            <table class="min-w-full divide-y divide-slate-200 text-sm">
-              <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+          <!-- Vista tarjetas (default) -->
+          <div id="vista-cards-container">
+            <div id="student-cards-grid" class="sf-student-grid"></div>
+          </div>
+
+          <!-- Vista tabla (oculta por defecto) -->
+          <div id="vista-tabla-container" hidden>
+            <div class="sf-table-wrap">
+              <table class="sf-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Alumno ID</th>
+                    <th scope="col">Grado</th>
+                    <th scope="col">Asignatura</th>
+                    <th scope="col">Índice %</th>
+                    <th scope="col">Recursos</th>
+                    <th scope="col">Faltas &gt;7</th>
+                    <th scope="col">Nota</th>
+                  </tr>
+                </thead>
+                <tbody id="tabla-riesgo-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- PESTAÑA 2: Asignaturas críticas -->
+        <section role="tabpanel" id="panel-temas" aria-labelledby="tab-temas" hidden style="padding:24px;">
+          <div style="margin-bottom:20px;">
+            <h3 class="sf-h3">Ranking de Asignaturas Críticas a Repasar</h3>
+            <p class="sf-body" style="margin-top:4px;">
+              Ordenadas de menor a mayor según nota promedio
+              (<code style="font-family:var(--sf-font-mono);font-size:0.8em;background:#ede9e3;padding:2px 6px;border-radius:4px;">L=1, M=2, H=3</code>)
+              e índice de participación.
+            </p>
+          </div>
+          <div class="sf-table-wrap">
+            <table class="sf-table">
+              <thead>
                 <tr>
-                  <th scope="col" class="px-4 py-3">Alumno ID</th>
-                  <th scope="col" class="px-4 py-3">Grado</th>
-                  <th scope="col" class="px-4 py-3">Asignatura</th>
-                  <th scope="col" class="px-4 py-3">Índice Participación</th>
-                  <th scope="col" class="px-4 py-3">Recursos</th>
-                  <th scope="col" class="px-4 py-3">Faltas &gt; 7</th>
-                  <th scope="col" class="px-4 py-3">Nota</th>
+                  <th scope="col">#</th>
+                  <th scope="col">Asignatura</th>
+                  <th scope="col">Nota Promedio</th>
+                  <th scope="col">Participación</th>
+                  <th scope="col">Alumnos</th>
+                  <th scope="col">Prioridad</th>
                 </tr>
               </thead>
-              <tbody id="tabla-riesgo-body" class="divide-y divide-slate-200 bg-white"></tbody>
+              <tbody id="tabla-temas-body"></tbody>
             </table>
           </div>
         </section>
 
-        <!-- Pestaña 2: Asignaturas críticas -->
-        <section
-          role="tabpanel"
-          id="panel-temas"
-          aria-labelledby="tab-temas"
-          hidden
-          class="p-4 sm:p-6"
-        >
-          <div class="mb-5">
-            <h3 class="text-base font-bold text-slate-900">
-              Ranking de Asignaturas Críticas a Repasar
-            </h3>
-            <p class="text-sm text-slate-600">
-              Ordenadas de menor a mayor según nota promedio (<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">L=1, M=2, H=3</code>) e índice de participación.
+        <!-- PESTAÑA 3: Validación estadística -->
+        <section role="tabpanel" id="panel-validacion" aria-labelledby="tab-validacion" hidden style="padding:24px;">
+          <div style="margin-bottom:20px;">
+            <h3 class="sf-h3">Validación Estadística del Índice de Participación</h3>
+            <p class="sf-body" style="margin-top:4px;">
+              Comparación del
+              <code style="font-family:var(--sf-font-mono);font-size:0.8em;background:#ede9e3;padding:2px 6px;border-radius:4px;">indice_participacion</code>
+              frente al rendimiento académico real
+              (<code style="font-family:var(--sf-font-mono);font-size:0.8em;background:#ede9e3;padding:2px 6px;border-radius:4px;">Class</code>).
             </p>
           </div>
 
-          <div class="overflow-x-auto rounded-lg border border-slate-200">
-            <table class="min-w-full divide-y divide-slate-200 text-sm">
-              <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
-                <tr>
-                  <th scope="col" class="px-4 py-3">#</th>
-                  <th scope="col" class="px-4 py-3">Asignatura (Topic)</th>
-                  <th scope="col" class="px-4 py-3">Nota Promedio</th>
-                  <th scope="col" class="px-4 py-3">Participación Promedio</th>
-                  <th scope="col" class="px-4 py-3">Alumnos</th>
-                  <th scope="col" class="px-4 py-3">Prioridad</th>
-                </tr>
-              </thead>
-              <tbody id="tabla-temas-body" class="divide-y divide-slate-200 bg-white"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- Pestaña 3: Validación del índice -->
-        <section
-          role="tabpanel"
-          id="panel-validacion"
-          aria-labelledby="tab-validacion"
-          hidden
-          class="p-4 sm:p-6"
-        >
-          <div class="mb-6">
-            <h3 class="text-base font-bold text-slate-900">
-              Validación Estadística del Índice de Participación
-            </h3>
-            <p class="text-sm text-slate-600">
-              Comparación del <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">indice_participacion</code> frente al rendimiento académico real (<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Class</code>).
-            </p>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <div class="rounded-lg border border-red-200 bg-red-50 p-4">
-              <p class="text-xs font-semibold uppercase text-red-700">Grupo Bajo (L · n=127)</p>
-              <p class="text-2xl font-bold text-red-900 mt-1">20.41</p>
-              <p class="text-xs text-red-800 mt-1">Mediana: 18.75 · Rango: 1.0 – 63.5</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px;">
+            <div class="sf-kpi sf-kpi-red">
+              <span class="sf-kpi-label">Grupo Bajo (L · n=127)</span>
+              <span class="sf-kpi-value">20.41</span>
+              <span class="sf-kpi-desc">Mediana: 18.75 · Rango: 1.0 – 63.5</span>
             </div>
-            <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <p class="text-xs font-semibold uppercase text-amber-800">Grupo Medio (M · n=211)</p>
-              <p class="text-2xl font-bold text-amber-900 mt-1">48.58</p>
-              <p class="text-xs text-amber-800 mt-1">Mediana: 47.50 · Rango: 4.5 – 89.5</p>
+            <div class="sf-kpi sf-kpi-amber">
+              <span class="sf-kpi-label">Grupo Medio (M · n=211)</span>
+              <span class="sf-kpi-value">48.58</span>
+              <span class="sf-kpi-desc">Mediana: 47.50 · Rango: 4.5 – 89.5</span>
             </div>
-            <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <p class="text-xs font-semibold uppercase text-emerald-800">Grupo Alto (H · n=142)</p>
-              <p class="text-2xl font-bold text-emerald-900 mt-1">64.02</p>
-              <p class="text-xs text-emerald-800 mt-1">Mediana: 64.50 · Rango: 18.5 – 92.0</p>
+            <div class="sf-kpi sf-kpi-green">
+              <span class="sf-kpi-label">Grupo Alto (H · n=142)</span>
+              <span class="sf-kpi-value">64.02</span>
+              <span class="sf-kpi-desc">Mediana: 64.50 · Rango: 18.5 – 92.0</span>
             </div>
-            <div class="rounded-lg border border-blue-200 bg-blue-50 p-4">
-              <p class="text-xs font-semibold uppercase text-blue-800">Separación ANOVA</p>
-              <p class="text-2xl font-bold text-blue-900 mt-1">F = 242.36</p>
-              <p class="text-xs text-blue-800 mt-1">Eta² = 0.504 · Orden L &lt; M &lt; H: Sí</p>
+            <div class="sf-kpi sf-kpi-blue">
+              <span class="sf-kpi-label">Separación ANOVA</span>
+              <span class="sf-kpi-value">F=242</span>
+              <span class="sf-kpi-desc">Eta² = 0.504 · Orden L &lt; M &lt; H: Sí</span>
             </div>
           </div>
 
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <figure class="max-w-3xl mx-auto">
+          <div class="sf-card" style="padding:16px;">
+            <figure style="max-width:720px;margin:0 auto;">
               <img
-                src="../reports/grafico_validacion.png"
+                src="/reports/grafico_validacion.png"
                 alt="Boxplot comparativo del índice de participación según nivel de rendimiento académico (Bajo, Medio y Alto)"
-                class="w-full h-auto rounded-lg border border-slate-200 bg-white shadow-sm"
+                style="width:100%;height:auto;border-radius:var(--sf-radius);border:1px solid var(--sf-border);"
               >
-              <figcaption class="text-xs text-slate-600 text-center mt-3">
+              <figcaption class="sf-caption" style="text-align:center;margin-top:10px;">
                 Distribución del índice de participación por nivel de rendimiento real (300 DPI).
               </figcaption>
             </figure>
           </div>
         </section>
+
       </div>
     </section>
 
     <!-- ==================== PORTAL ESTUDIANTE ==================== -->
-    <section id="view-alumno" aria-labelledby="alumno-heading" hidden class="space-y-6">
-      <!-- Panel de alertas personalizado -->
-      <div
-        role="status"
-        class="rounded-xl border border-amber-300 bg-amber-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm"
-      >
-        <div class="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-amber-200 text-amber-900 font-bold text-lg shrink-0"
-          >
-            !
-          </span>
-          <div>
-            <h2 class="text-xs font-bold uppercase tracking-wide text-amber-900">
-              Alerta Personalizada de Seguimiento
-            </h2>
-            <p id="student-alert-message" class="text-sm sm:text-base text-amber-950 mt-0.5">
-              Tienes <strong id="pending-count-text">2 lecturas pendientes</strong> y tu índice de participación
-              (<strong>26.25%</strong>) está por debajo del promedio del salón
-              (<strong>45.69%</strong>). ¡No te quedes atrás!
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          id="open-pending-reading-btn"
-          class="inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] rounded-lg bg-amber-900 text-white text-sm font-semibold hover:bg-amber-800 transition-colors shrink-0"
-        >
-          Abrir lectura pendiente
-        </button>
-      </div>
+    <section id="view-alumno" aria-labelledby="alumno-heading" hidden>
+      <div class="sf-section-gap">
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Tarjeta de perfil y velocímetro -->
-        <section
-          aria-labelledby="alumno-heading"
-          class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between"
+        <!-- Alerta personalizada -->
+        <div
+          role="status"
+          aria-live="polite"
+          id="student-alert-container"
+          class="sf-alert sf-alert-amber"
         >
-          <div>
-            <div class="flex items-center gap-4 pb-5 border-b border-slate-100">
-              <div
-                aria-hidden="true"
-                class="w-14 h-14 rounded-full bg-blue-700 text-white flex items-center justify-center text-lg font-bold shrink-0"
-              >
-                A042
-              </div>
+          <div style="display:flex;align-items:flex-start;gap:12px;flex:1;">
+            <div class="sf-alert__icon" aria-hidden="true">⚠</div>
+            <div>
+              <p class="sf-alert__label">Alerta Personalizada de Seguimiento</p>
+              <p id="student-alert-message" class="sf-alert__msg">
+                Tienes <strong id="pending-count-text">2 lecturas pendientes</strong> y tu índice de participación
+                (<strong>26.25%</strong>) está por debajo del promedio del salón
+                (<strong>45.69%</strong>). ¡No te quedes atrás!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="open-pending-reading-btn"
+            class="sf-btn sf-btn-primary"
+            style="flex-shrink:0;"
+          >
+            Abrir lectura pendiente
+          </button>
+        </div>
+
+        <!-- Grid perfil + roadmap -->
+        <div style="display:grid;grid-template-columns:1fr;gap:20px;">
+          <!-- Col izquierda — Perfil y gauge -->
+          <section
+            aria-labelledby="alumno-heading"
+            class="sf-card"
+            style="padding:28px;"
+            id="profile-card"
+          >
+            <!-- Cabecera perfil -->
+            <div style="display:flex;align-items:center;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--sf-border);">
+              <div class="sf-profile-avatar" aria-hidden="true">A042</div>
               <div>
-                <h2 id="alumno-heading" class="text-lg font-bold text-slate-900">
-                  Estudiante A042
-                </h2>
-                <p class="text-sm text-slate-600">
-                  Grado: <strong>G-07</strong> · MiddleSchool (Sección A)
-                </p>
-                <p class="text-xs text-slate-500 mt-0.5">
-                  Asignatura: IT · Nivel actual: Medio (M)
-                </p>
+                <h2 id="alumno-heading" class="sf-h2">Estudiante A042</h2>
+                <p class="sf-body">Grado: <strong>G-07</strong> · MiddleSchool (Sección A)</p>
+                <p class="sf-caption" style="margin-top:2px;">Asignatura: IT · Nivel actual: Medio (M)</p>
               </div>
             </div>
 
-            <div class="mt-6 text-center">
-              <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-600 mb-3">
+            <!-- Gauge rediseñado -->
+            <div class="sf-gauge-wrapper" style="margin-top:24px;">
+              <h3 class="sf-label" style="color:var(--sf-blue-700);margin-bottom:4px;">
                 Índice de Participación vs. Promedio del Salón
               </h3>
-              <div class="relative max-w-[260px] mx-auto">
-                <svg
-                  id="participation-gauge"
-                  role="img"
-                  aria-label="Velocímetro de participación: alumno 26.25%, promedio del salón 45.69%"
-                  viewBox="0 0 220 130"
-                  class="w-full h-auto"
-                >
-                  <path
-                    d="M 20 110 A 90 90 0 0 1 200 110"
-                    fill="none"
-                    stroke="#e2e8f0"
-                    stroke-width="18"
-                    stroke-linecap="round"
-                  />
-                  <path
-                    id="gauge-progress"
-                    class="gauge-arc"
-                    d="M 20 110 A 90 90 0 0 1 200 110"
-                    fill="none"
-                    stroke="#f59e0b"
-                    stroke-width="18"
-                    stroke-linecap="round"
-                    stroke-dasharray="282.74"
-                    stroke-dashoffset="282.74"
-                  />
-                  <line
-                    id="avg-marker"
-                    x1="110"
-                    y1="14"
-                    x2="110"
-                    y2="28"
-                    stroke="#0f172a"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                  />
-                  <text
-                    id="gauge-value-text"
-                    x="110"
-                    y="92"
-                    text-anchor="middle"
-                    class="fill-slate-900 font-bold"
-                    font-size="26"
-                  >
-                    26.25%
-                  </text>
-                  <text
-                    x="110"
-                    y="112"
-                    text-anchor="middle"
-                    class="fill-slate-500"
-                    font-size="11"
-                  >
-                    Tu índice actual
-                  </text>
-                </svg>
-              </div>
 
-              <div class="mt-3 flex items-center justify-center gap-4 text-xs text-slate-600">
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
+              <!-- SVG gauge con zonas de color y aguja -->
+              <svg
+                id="participation-gauge"
+                role="img"
+                aria-label="Velocímetro de participación: alumno 26.25%, promedio del salón 45.69%"
+                viewBox="0 0 260 160"
+                class="sf-gauge-svg"
+                style="width:100%;max-width:300px;"
+              >
+                <defs>
+                  <!-- Gradiente del arco relleno -->
+                  <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%"   stop-color="#ef4444"/>
+                    <stop offset="40%"  stop-color="#f59e0b"/>
+                    <stop offset="75%"  stop-color="#22c55e"/>
+                    <stop offset="100%" stop-color="#10b981"/>
+                  </linearGradient>
+                  <!-- Filtro glow para el arco activo -->
+                  <filter id="gaugeGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur"/>
+                    <feMerge>
+                      <feMergeNode in="blur"/>
+                      <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                  </filter>
+                </defs>
+
+                <!-- Arco fondo (gris) -->
+                <path
+                  d="M 30 130 A 100 100 0 0 1 230 130"
+                  fill="none"
+                  stroke="#ede9e3"
+                  stroke-width="20"
+                  stroke-linecap="round"
+                />
+
+                <!-- Arco de progreso con gradiente -->
+                <path
+                  id="gauge-progress"
+                  class="gauge-arc"
+                  d="M 30 130 A 100 100 0 0 1 230 130"
+                  fill="none"
+                  stroke="url(#gaugeGrad)"
+                  stroke-width="20"
+                  stroke-linecap="round"
+                  stroke-dasharray="314.16"
+                  stroke-dashoffset="314.16"
+                  filter="url(#gaugeGlow)"
+                />
+
+                <!-- Marcador del promedio del salón -->
+                <line
+                  id="avg-marker"
+                  x1="130" y1="22"
+                  x2="130" y2="42"
+                  stroke="var(--sf-text)"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+                <text id="avg-marker-label" class="gauge-avg-label" x="130" y="18" text-anchor="middle">Salón 45.69%</text>
+
+                <!-- Valor central -->
+                <text
+                  id="gauge-value-text"
+                  x="130" y="110"
+                  text-anchor="middle"
+                  class="sf-gauge-center-value"
+                  font-weight="800"
+                  font-size="30"
+                >26.25%</text>
+                <text
+                  x="130" y="132"
+                  text-anchor="middle"
+                  class="sf-gauge-center-label"
+                  font-size="11"
+                >Tu índice actual</text>
+
+                <!-- Etiquetas de rango -->
+                <text x="20"  y="150" text-anchor="middle" font-size="9" fill="#9b9490" font-weight="600">0%</text>
+                <text x="130" y="20"  text-anchor="middle" font-size="9" fill="#9b9490" font-weight="600">50%</text>
+                <text x="240" y="150" text-anchor="middle" font-size="9" fill="#9b9490" font-weight="600">100%</text>
+              </svg>
+
+              <!-- Leyenda -->
+              <div class="sf-gauge-legend">
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <span class="sf-gauge-legend-dot" style="background:var(--sf-amber-500);"></span>
                   Alumno: <strong id="label-alumno-pct">26.25%</strong>
                 </span>
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="w-3 h-0.5 bg-slate-900 inline-block"></span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <span style="display:inline-block;width:14px;height:3px;background:var(--sf-text);border-radius:2px;"></span>
                   Salón: <strong>45.69%</strong>
                 </span>
               </div>
+
+              <!-- Simulador -->
+              <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--sf-border);width:100%;max-width:300px;">
+                <p class="sf-caption" style="margin-bottom:8px;font-weight:600;">Simular impacto de completar lecturas:</p>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" id="btn-estado-actual" class="sf-btn sf-btn-secondary sf-btn-sm" style="flex:1;">
+                    Actual (26.25%)
+                  </button>
+                  <button type="button" id="btn-simular-avance" class="sf-btn sf-btn-ghost sf-btn-sm" style="flex:1;">
+                    +2 lecturas (48.50%)
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div class="mt-6 pt-4 border-t border-slate-100">
-            <p class="text-xs text-slate-600 mb-2 font-medium">
-              Simular impacto de completar lecturas:
-            </p>
-            <div class="flex gap-2">
-              <button
-                type="button"
-                id="btn-estado-actual"
-                class="flex-1 px-3 py-2 text-xs font-semibold rounded-lg border border-blue-700 bg-blue-50 text-blue-800 min-h-[40px]"
-              >
-                Actual (26.25%)
-              </button>
-              <button
-                type="button"
-                id="btn-simular-avance"
-                class="flex-1 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 min-h-[40px]"
-              >
-                +2 lecturas (48.50%)
-              </button>
+          <!-- Col derecha — Roadmap horizontal -->
+          <section
+            aria-labelledby="roadmap-heading"
+            class="sf-card"
+            style="padding:28px;"
+          >
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px;">
+              <div>
+                <h2 id="roadmap-heading" class="sf-h2">Mis Lecturas y Tareas</h2>
+                <p class="sf-body" style="margin-top:4px;">Haz clic en una lectura para abrir el módulo interactivo.</p>
+              </div>
+              <span id="roadmap-progress-badge" class="sf-badge sf-badge-blue">2 de 4 completadas</span>
             </div>
-          </div>
-        </section>
 
-        <!-- Roadmap de lecturas y tareas -->
-        <section
-          aria-labelledby="roadmap-heading"
-          class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-6"
-        >
-          <div class="flex items-center justify-between gap-3 mb-6">
-            <div>
-              <h2 id="roadmap-heading" class="text-lg font-bold text-slate-900">
-                Mis Lecturas y Tareas
-              </h2>
-              <p class="text-sm text-slate-600">
-                Haz clic en una lectura para abrir el módulo interactivo
-              </p>
+            <!-- Línea de tiempo horizontal -->
+            <div class="sf-roadmap" role="list" aria-label="Pasos del roadmap de lecturas">
+
+              <!-- Paso 1 — Completado -->
+              <div class="sf-roadmap-step done" role="listitem">
+                <div class="sf-roadmap-node sf-roadmap-node--done" aria-label="Lectura 1 completada">✓</div>
+                <div class="sf-roadmap-content">
+                  <p class="sf-roadmap-content__title">Introducción a Sistemas de Información</p>
+                  <p class="sf-roadmap-content__sub">
+                    <span class="sf-badge sf-badge-green">✓ Completada</span>
+                  </p>
+                </div>
+              </div>
+
+              <!-- Paso 2 — Completado -->
+              <div class="sf-roadmap-step done" role="listitem">
+                <div class="sf-roadmap-node sf-roadmap-node--done" aria-label="Lectura 2 completada">✓</div>
+                <div class="sf-roadmap-content">
+                  <p class="sf-roadmap-content__title">Fundamentos de Redes y Conectividad</p>
+                  <p class="sf-roadmap-content__sub">
+                    <span class="sf-badge sf-badge-green">✓ Completada</span>
+                  </p>
+                </div>
+              </div>
+
+              <!-- Paso 3 — Activo / Pendiente -->
+              <div class="sf-roadmap-step" id="roadmap-item-3" role="listitem">
+                <div class="sf-roadmap-node sf-roadmap-node--active" id="roadmap-dot-3" aria-label="Lectura 3 pendiente">!</div>
+                <div class="sf-roadmap-content" id="roadmap-card-3">
+                  <p class="sf-roadmap-content__title">Aprendizaje activo y retención en entornos digitales</p>
+                  <p class="sf-roadmap-content__sub">
+                    <span id="roadmap-badge-3" class="sf-badge sf-badge-amber">⏳ Pendiente</span>
+                  </p>
+                  <button
+                    type="button"
+                    class="open-reading-trigger sf-roadmap-btn"
+                    aria-label="Abrir módulo de lectura 3"
+                  >
+                    Abrir lectura →
+                  </button>
+                </div>
+              </div>
+
+              <!-- Paso 4 — Bloqueado -->
+              <div class="sf-roadmap-step" role="listitem">
+                <div class="sf-roadmap-node sf-roadmap-node--pending" aria-label="Lectura 4 pendiente">4</div>
+                <div class="sf-roadmap-content">
+                  <p class="sf-roadmap-content__title">Seguridad de Datos y Buenas Prácticas</p>
+                  <p class="sf-roadmap-content__sub">
+                    <span class="sf-badge sf-badge-neutral">• Próximamente</span>
+                  </p>
+                </div>
+              </div>
+
             </div>
-            <span id="roadmap-progress-badge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700">
-              2 de 4 completadas
-            </span>
-          </div>
 
-          <ol class="relative border-s-2 border-slate-200 ms-3 space-y-5">
-            <li class="ms-6">
-              <span
-                aria-hidden="true"
-                class="absolute -start-3.5 flex items-center justify-center w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold ring-4 ring-white"
-              >
-                ✓
-              </span>
-              <div class="p-4 rounded-lg border border-emerald-200 bg-emerald-50/60">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-sm font-bold text-slate-900">
-                    1. Introducción a Sistemas de Información
-                  </h3>
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                    ✓ Completada
-                  </span>
-                </div>
-                <p class="text-xs text-slate-600 mt-1">
-                  Lectura base y micro-cuestionario superados en el intento 1.
-                </p>
+            <!-- Barra de progreso general -->
+            <div style="margin-top:28px;padding-top:20px;border-top:1px solid var(--sf-border);">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                <span class="sf-label">Progreso del módulo</span>
+                <span class="sf-label" id="progress-pct-label" style="color:var(--sf-blue-700);">50%</span>
               </div>
-            </li>
+              <div class="sf-progress-bar__track">
+                <div class="sf-progress-bar__fill" id="module-progress-bar" style="width:50%;"></div>
+              </div>
+            </div>
 
-            <li class="ms-6">
-              <span
-                aria-hidden="true"
-                class="absolute -start-3.5 flex items-center justify-center w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold ring-4 ring-white"
-              >
-                ✓
-              </span>
-              <div class="p-4 rounded-lg border border-emerald-200 bg-emerald-50/60">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-sm font-bold text-slate-900">
-                    2. Fundamentos de Redes y Conectividad
-                  </h3>
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                    ✓ Completada
-                  </span>
-                </div>
-                <p class="text-xs text-slate-600 mt-1">
-                  Participación en foro y tarea práctica registradas.
-                </p>
-              </div>
-            </li>
+          </section>
+        </div>
 
-            <li class="ms-6" id="roadmap-item-3">
-              <span
-                id="roadmap-dot-3"
-                aria-hidden="true"
-                class="absolute -start-3.5 flex items-center justify-center w-7 h-7 rounded-full bg-amber-400 text-amber-950 text-xs font-bold ring-4 ring-white"
-              >
-                !
-              </span>
-              <div id="roadmap-card-3" class="p-4 rounded-lg border border-amber-300 bg-amber-50/70">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-sm font-bold text-slate-900">
-                    3. Aprendizaje activo y retención en entornos digitales
-                  </h3>
-                  <span id="roadmap-badge-3" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
-                    ⏳ Pendiente
-                  </span>
-                </div>
-                <p class="text-xs text-slate-700 mt-1">
-                  Requiere completar la lectura y aprobar el micro-cuestionario.
-                </p>
-                <button
-                  type="button"
-                  class="open-reading-trigger mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline min-h-[32px]"
-                >
-                  Abrir módulo de lectura →
-                </button>
-              </div>
-            </li>
-
-            <li class="ms-6">
-              <span
-                aria-hidden="true"
-                class="absolute -start-3.5 flex items-center justify-center w-7 h-7 rounded-full bg-slate-300 text-slate-700 text-xs font-bold ring-4 ring-white"
-              >
-                4
-              </span>
-              <div class="p-4 rounded-lg border border-slate-200 bg-slate-50">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-sm font-bold text-slate-800">
-                    4. Seguridad de Datos y Buenas Prácticas
-                  </h3>
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">
-                    • Pendiente
-                  </span>
-                </div>
-                <p class="text-xs text-slate-600 mt-1">
-                  Próxima actividad programada del módulo.
-                </p>
-              </div>
-            </li>
-          </ol>
-        </section>
       </div>
     </section>
   </main>
 
-  <!-- ==================== MODAL DE LECTURA INTEGRADO (Native <dialog>) ==================== -->
+  <!-- ==================== MODAL DE LECTURA ==================== -->
   <dialog
     id="reading-modal"
     aria-labelledby="modal-reading-title"
-    class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl m-auto"
   >
-    <div class="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-200">
+    <div class="sf-modal-header">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-wider text-blue-700">
-          Módulo 3 · Lectura Interactiva (IT)
-        </p>
-        <h2 id="modal-reading-title" class="text-lg font-bold text-slate-900">
+        <p class="sf-label" style="color:var(--sf-blue-600);">Módulo 3 · Lectura Interactiva (IT)</p>
+        <h2 id="modal-reading-title" class="sf-h2" style="margin-top:4px;">
           Aprendizaje activo y retención en entornos digitales
         </h2>
       </div>
@@ -592,22 +546,21 @@
         type="button"
         id="close-reading-modal"
         aria-label="Cerrar lectura"
-        class="w-10 h-10 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold flex items-center justify-center shrink-0"
-      >
-        ✕
-      </button>
+        class="sf-btn sf-btn-ghost"
+        style="width:40px;height:40px;padding:0;border-radius:var(--sf-radius);flex-shrink:0;"
+      >✕</button>
     </div>
 
-    <div class="p-6 max-h-[75vh] overflow-y-auto space-y-6">
-      <article class="space-y-3 text-sm sm:text-base text-slate-700 leading-relaxed">
-        <p>
+    <div class="sf-modal-body">
+      <article style="font-size:0.9375rem;color:var(--sf-text-sm);line-height:1.72;margin-bottom:24px;">
+        <p style="margin-bottom:14px;">
           La lectura pasiva de contenidos digitales suele generar una ilusión de competencia:
           el estudiante reconoce los conceptos mientras avanza por la pantalla, pero tiene
           dificultades para recordarlos o aplicarlos días después. Diversos estudios en
           ciencias cognitivas demuestran que la recuperación activa de información fortalece
           las conexiones de la memoria a largo plazo.
         </p>
-        <p>
+        <p style="margin-bottom:14px;">
           Por este motivo, las plataformas educativas modernas integran pausas de
           autoevaluación inmediatamente después de los textos teóricos. Responder una
           pregunta breve obliga al cerebro a sintetizar lo leído y detectar lagunas de
@@ -620,91 +573,69 @@
         </p>
       </article>
 
-      <form id="modal-quiz-form" class="pt-5 border-t border-slate-200" novalidate>
-        <fieldset class="border border-slate-200 rounded-xl p-4 mb-4">
-          <legend class="text-sm font-bold text-slate-900 px-2">
+      <form id="modal-quiz-form" novalidate>
+        <fieldset style="border:1.5px solid var(--sf-border);border-radius:var(--sf-radius-lg);padding:18px 20px;margin-bottom:16px;">
+          <legend style="font-size:0.875rem;font-weight:700;color:var(--sf-text);padding:0 8px;">
             Según el texto, ¿por qué se incluyen pausas de autoevaluación tras una lectura?
           </legend>
 
-          <div class="space-y-1 mt-2">
-            <div class="flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-lg hover:bg-slate-50">
-              <input type="radio" id="m-opt-a" name="modal_quiz" value="a" aria-invalid="false" class="w-4 h-4 accent-blue-700">
-              <label for="m-opt-a" class="text-sm text-slate-800 flex-1 cursor-pointer">
-                Para aumentar el tiempo total que el alumno pasa conectado.
-              </label>
-            </div>
-
-            <div class="flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-lg hover:bg-slate-50">
-              <input type="radio" id="m-opt-b" name="modal_quiz" value="b" aria-invalid="false" class="w-4 h-4 accent-blue-700">
-              <label for="m-opt-b" class="text-sm text-slate-800 flex-1 cursor-pointer">
-                Para fomentar la recuperación activa y detectar lagunas de comprensión.
-              </label>
-            </div>
-
-            <div class="flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-lg hover:bg-slate-50">
-              <input type="radio" id="m-opt-c" name="modal_quiz" value="c" aria-invalid="false" class="w-4 h-4 accent-blue-700">
-              <label for="m-opt-c" class="text-sm text-slate-800 flex-1 cursor-pointer">
-                Para reemplazar por completo los exámenes finales del curso.
-              </label>
-            </div>
-
-            <div class="flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-lg hover:bg-slate-50">
-              <input type="radio" id="m-opt-d" name="modal_quiz" value="d" aria-invalid="false" class="w-4 h-4 accent-blue-700">
-              <label for="m-opt-d" class="text-sm text-slate-800 flex-1 cursor-pointer">
-                Para evitar que el estudiante tenga que leer el texto completo.
-              </label>
-            </div>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px;">
+            <label class="sf-quiz-option">
+              <input type="radio" name="modal_quiz" value="a" aria-invalid="false">
+              <span>Para aumentar el tiempo total que el alumno pasa conectado.</span>
+            </label>
+            <label class="sf-quiz-option">
+              <input type="radio" name="modal_quiz" value="b" aria-invalid="false">
+              <span>Para fomentar la recuperación activa y detectar lagunas de comprensión.</span>
+            </label>
+            <label class="sf-quiz-option">
+              <input type="radio" name="modal_quiz" value="c" aria-invalid="false">
+              <span>Para reemplazar por completo los exámenes finales del curso.</span>
+            </label>
+            <label class="sf-quiz-option">
+              <input type="radio" name="modal_quiz" value="d" aria-invalid="false">
+              <span>Para evitar que el estudiante tenga que leer el texto completo.</span>
+            </label>
           </div>
         </fieldset>
 
-        <div id="modal-quiz-feedback" aria-live="polite" role="status" class="text-sm font-medium mb-4"></div>
-
-        <div class="flex items-center justify-end gap-3">
-          <button
-            type="button"
-            id="modal-cancel-btn"
-            class="px-4 py-2.5 min-h-[44px] rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            id="modal-mark-read-btn"
-            disabled
-            class="px-5 py-2.5 min-h-[44px] rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors"
-          >
-            Marcar como leído
-          </button>
-        </div>
+        <div id="modal-quiz-feedback" aria-live="polite" role="status" style="min-height:20px;margin-bottom:4px;"></div>
       </form>
+    </div>
+
+    <div class="sf-modal-footer">
+      <button type="button" id="modal-cancel-btn" class="sf-btn sf-btn-ghost">Cerrar</button>
+      <button type="button" id="modal-mark-read-btn" disabled class="sf-btn sf-btn-success">
+        ✓ Marcar como leído
+      </button>
     </div>
   </dialog>
 
+  <!-- ==================== JAVASCRIPT ==================== -->
   <script>
     const API_BASE = "http://127.0.0.1:8000";
 
-    // ==================== 1. SELECTOR DE ROL (SPA) ====================
+    // ==================== 1. SELECTOR DE ROL ====================
     const roleDocenteBtn = document.getElementById("role-docente-btn");
-    const roleAlumnoBtn = document.getElementById("role-alumno-btn");
-    const viewDocente = document.getElementById("view-docente");
-    const viewAlumno = document.getElementById("view-alumno");
+    const roleAlumnoBtn  = document.getElementById("role-alumno-btn");
+    const viewDocente    = document.getElementById("view-docente");
+    const viewAlumno     = document.getElementById("view-alumno");
 
     function switchRole(role) {
       const isDocente = role === "docente";
       viewDocente.hidden = !isDocente;
-      viewAlumno.hidden = isDocente;
+      viewAlumno.hidden  = isDocente;
 
       roleDocenteBtn.setAttribute("aria-pressed", String(isDocente));
-      roleAlumnoBtn.setAttribute("aria-pressed", String(!isDocente));
+      roleAlumnoBtn.setAttribute("aria-pressed",  String(!isDocente));
 
       roleDocenteBtn.className = isDocente
-        ? "px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors bg-white text-blue-700 shadow-sm"
-        : "px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors text-slate-600 hover:text-slate-900";
+        ? "sf-role-btn"
+        : "sf-role-btn";
+      roleDocenteBtn.style.cssText = "";
+      roleAlumnoBtn.style.cssText  = "";
 
-      roleAlumnoBtn.className = !isDocente
-        ? "px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors bg-white text-blue-700 shadow-sm"
-        : "px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors text-slate-600 hover:text-slate-900";
-
+      // Forzar estado visual del pill via aria-pressed (manejado por CSS)
       document.title = isDocente
         ? "Vista Docente | Plataforma Educativa STACKFORGE"
         : "Portal Estudiante (A042) | Plataforma Educativa STACKFORGE";
@@ -715,229 +646,302 @@
     }
 
     roleDocenteBtn.addEventListener("click", () => switchRole("docente"));
-    roleAlumnoBtn.addEventListener("click", () => switchRole("alumno"));
+    roleAlumnoBtn.addEventListener("click",  () => switchRole("alumno"));
 
-    // ==================== 2. PESTAÑAS VISTA DOCENTE ====================
-    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    // ==================== 2. PESTAÑAS ====================
+    const tabs   = Array.from(document.querySelectorAll('[role="tab"]'));
     const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
 
     function activateTab(targetTab) {
-      tabs.forEach((tab, index) => {
-        const isSelected = tab === targetTab;
-        tab.setAttribute("aria-selected", String(isSelected));
-        tab.tabIndex = isSelected ? 0 : -1;
-        panels[index].hidden = !isSelected;
+      tabs.forEach((tab, i) => {
+        const sel = tab === targetTab;
+        tab.setAttribute("aria-selected", String(sel));
+        tab.tabIndex = sel ? 0 : -1;
+        panels[i].hidden = !sel;
       });
     }
 
-    tabs.forEach((tab, index) => {
+    tabs.forEach((tab, idx) => {
       tab.addEventListener("click", () => activateTab(tab));
-      tab.addEventListener("keydown", (event) => {
-        let nextIndex = null;
-        if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
-        if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
-        if (event.key === "Home") nextIndex = 0;
-        if (event.key === "End") nextIndex = tabs.length - 1;
-        if (nextIndex !== null) {
-          event.preventDefault();
-          tabs[nextIndex].focus();
-          activateTab(tabs[nextIndex]);
-        }
+      tab.addEventListener("keydown", (e) => {
+        let next = null;
+        if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
+        if (e.key === "ArrowLeft")  next = (idx - 1 + tabs.length) % tabs.length;
+        if (e.key === "Home")  next = 0;
+        if (e.key === "End")   next = tabs.length - 1;
+        if (next !== null) { e.preventDefault(); tabs[next].focus(); activateTab(tabs[next]); }
       });
     });
 
-    // ==================== 3. DATOS VISTA DOCENTE ====================
+    // ==================== 3. TOGGLE VISTA (Cards ↔ Tabla) ====================
+    const btnVCards = document.getElementById("btn-vista-cards");
+    const btnVTabla = document.getElementById("btn-vista-tabla");
+    const contCards = document.getElementById("vista-cards-container");
+    const contTabla = document.getElementById("vista-tabla-container");
+
+    btnVCards.addEventListener("click", () => {
+      contCards.hidden = false; contTabla.hidden = true;
+      btnVCards.className = "sf-btn sf-btn-primary sf-btn-sm";
+      btnVTabla.className  = "sf-btn sf-btn-ghost sf-btn-sm";
+      btnVCards.setAttribute("aria-pressed","true");
+      btnVTabla.setAttribute("aria-pressed","false");
+    });
+    btnVTabla.addEventListener("click", () => {
+      contCards.hidden = true; contTabla.hidden = false;
+      btnVCards.className = "sf-btn sf-btn-ghost sf-btn-sm";
+      btnVTabla.className  = "sf-btn sf-btn-primary sf-btn-sm";
+      btnVCards.setAttribute("aria-pressed","false");
+      btnVTabla.setAttribute("aria-pressed","true");
+      renderTablaRiesgo(alumnosRiesgo);
+    });
+
+    // ==================== 4. DATOS DOCENTE ====================
     const fallbackRiesgo = [
-      { alumno_id: "A001", GradeID: "G-04", Topic: "IT", VisITedResources: 16, indice_participacion: 13.25, faltas_mas_7: "No", Class: "M" },
-      { alumno_id: "A002", GradeID: "G-04", Topic: "IT", VisITedResources: 20, indice_participacion: 17.0, faltas_mas_7: "No", Class: "M" },
-      { alumno_id: "A003", GradeID: "G-04", Topic: "IT", VisITedResources: 7, indice_participacion: 11.75, faltas_mas_7: "Sí", Class: "L" },
-      { alumno_id: "A004", GradeID: "G-04", Topic: "IT", VisITedResources: 25, indice_participacion: 23.75, faltas_mas_7: "Sí", Class: "L" },
-      { alumno_id: "A007", GradeID: "G-07", Topic: "Math", VisITedResources: 12, indice_participacion: 16.0, faltas_mas_7: "Sí", Class: "L" },
-      { alumno_id: "A008", GradeID: "G-07", Topic: "Math", VisITedResources: 10, indice_participacion: 24.25, faltas_mas_7: "No", Class: "M" },
-      { alumno_id: "A009", GradeID: "G-07", Topic: "Math", VisITedResources: 21, indice_participacion: 24.75, faltas_mas_7: "No", Class: "M" },
-      { alumno_id: "A012", GradeID: "G-07", Topic: "Math", VisITedResources: 6, indice_participacion: 14.0, faltas_mas_7: "No", Class: "M" },
-      { alumno_id: "A013", GradeID: "G-04", Topic: "IT", VisITedResources: 1, indice_participacion: 4.25, faltas_mas_7: "Sí", Class: "L" },
-      { alumno_id: "A014", GradeID: "G-08", Topic: "Math", VisITedResources: 14, indice_participacion: 16.25, faltas_mas_7: "Sí", Class: "L" }
+      { alumno_id:"A001", GradeID:"G-04", Topic:"IT",   VisITedResources:16, indice_participacion:13.25, faltas_mas_7:"No",  Class:"M" },
+      { alumno_id:"A002", GradeID:"G-04", Topic:"IT",   VisITedResources:20, indice_participacion:17.0,  faltas_mas_7:"No",  Class:"M" },
+      { alumno_id:"A003", GradeID:"G-04", Topic:"IT",   VisITedResources:7,  indice_participacion:11.75, faltas_mas_7:"Sí",  Class:"L" },
+      { alumno_id:"A004", GradeID:"G-04", Topic:"IT",   VisITedResources:25, indice_participacion:23.75, faltas_mas_7:"Sí",  Class:"L" },
+      { alumno_id:"A007", GradeID:"G-07", Topic:"Math", VisITedResources:12, indice_participacion:16.0,  faltas_mas_7:"Sí",  Class:"L" },
+      { alumno_id:"A008", GradeID:"G-07", Topic:"Math", VisITedResources:10, indice_participacion:24.25, faltas_mas_7:"No",  Class:"M" },
+      { alumno_id:"A009", GradeID:"G-07", Topic:"Math", VisITedResources:21, indice_participacion:24.75, faltas_mas_7:"No",  Class:"M" },
+      { alumno_id:"A012", GradeID:"G-07", Topic:"Math", VisITedResources:6,  indice_participacion:14.0,  faltas_mas_7:"No",  Class:"M" },
+      { alumno_id:"A013", GradeID:"G-04", Topic:"IT",   VisITedResources:1,  indice_participacion:4.25,  faltas_mas_7:"Sí",  Class:"L" },
+      { alumno_id:"A014", GradeID:"G-08", Topic:"Math", VisITedResources:14, indice_participacion:16.25, faltas_mas_7:"Sí",  Class:"L" },
     ];
 
     let alumnosRiesgo = [...fallbackRiesgo];
-    const tablaRiesgoBody = document.getElementById("tabla-riesgo-body");
     const filtroRiesgo = document.getElementById("filtro-riesgo");
 
-    function renderTablaRiesgo(lista) {
-      tablaRiesgoBody.innerHTML = "";
+    // — Tarjetas de alumno —
+    function renderStudentCards(lista) {
+      const grid = document.getElementById("student-cards-grid");
+      grid.innerHTML = "";
       if (!lista.length) {
-        tablaRiesgoBody.innerHTML =
-          '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No se encontraron alumnos con ese criterio.</td></tr>';
+        grid.innerHTML = '<p class="sf-body" style="padding:20px;text-align:center;">No se encontraron alumnos con ese criterio.</p>';
         return;
       }
-      lista.forEach((alumno) => {
-        const tr = document.createElement("tr");
-        tr.className = "hover:bg-slate-50";
-        const badgeFaltas = alumno.faltas_mas_7 === "Sí"
-          ? '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">Sí</span>'
-          : '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">No</span>';
-        const claseColor = alumno.Class === "L"
-          ? "bg-red-100 text-red-800"
-          : (alumno.Class === "M" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800");
+      lista.forEach((a, i) => {
+        const pct    = Number(a.indice_participacion);
+        const isLow  = pct < 15;
+        const isMid  = pct >= 15 && pct < 20;
+        const avatarCls = isLow ? " sf-student-card__avatar--red" : (isMid ? " sf-student-card__avatar--amber" : "");
+        const fillCls   = isLow ? "sf-progress-fill--red"  : (isMid ? "sf-progress-fill--amber" : "sf-progress-fill--blue");
+        const noteClr   = a.Class === "L" ? "sf-badge-red" : (a.Class === "M" ? "sf-badge-amber" : "sf-badge-green");
+        const faltaClr  = a.faltas_mas_7 === "Sí" ? "sf-badge-red" : "sf-badge-neutral";
+        const delay     = `${0.04 + i * 0.04}s`;
 
-        tr.innerHTML = `
-          <td class="px-4 py-3 font-semibold text-slate-900">${alumno.alumno_id}</td>
-          <td class="px-4 py-3 text-slate-600">${alumno.GradeID}</td>
-          <td class="px-4 py-3 text-slate-700">${alumno.Topic}</td>
-          <td class="px-4 py-3 font-semibold text-red-700">${Number(alumno.indice_participacion).toFixed(2)}%</td>
-          <td class="px-4 py-3 text-slate-700">${alumno.VisITedResources}</td>
-          <td class="px-4 py-3">${badgeFaltas}</td>
-          <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${claseColor}">${alumno.Class}</span></td>
+        const card = document.createElement("div");
+        card.className = "sf-student-card";
+        card.style.animationDelay = delay;
+        card.innerHTML = `
+          <div class="sf-student-card__header">
+            <div class="sf-student-card__avatar${avatarCls}" aria-hidden="true">${a.alumno_id}</div>
+            <div>
+              <p class="sf-student-card__id">${a.alumno_id}</p>
+              <p class="sf-student-card__meta">${a.GradeID} · ${a.Topic}</p>
+            </div>
+          </div>
+          <div>
+            <div class="sf-student-card__progress-label">
+              <span>Índice de participación</span>
+              <strong>${pct.toFixed(2)}%</strong>
+            </div>
+            <div class="sf-progress-track">
+              <div class="${['sf-progress-fill', fillCls].join(' ')}" style="width:${Math.min(pct,100)}%;"></div>
+            </div>
+          </div>
+          <div class="sf-student-card__footer">
+            <span class="sf-badge ${noteClr}">Nota: ${a.Class}</span>
+            <span class="sf-badge ${faltaClr}">Faltas ${a.faltas_mas_7 === "Sí" ? "⚠ Sí" : "No"}</span>
+            <span class="sf-caption">${a.VisITedResources} recursos</span>
+          </div>
         `;
-        tablaRiesgoBody.appendChild(tr);
+        grid.appendChild(card);
       });
     }
 
-    filtroRiesgo.addEventListener("input", (e) => {
+    // — Tabla de riesgo (modo alternativo) —
+    function renderTablaRiesgo(lista) {
+      const tbody = document.getElementById("tabla-riesgo-body");
+      tbody.innerHTML = "";
+      if (!lista.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--sf-muted);">Sin resultados.</td></tr>';
+        return;
+      }
+      lista.forEach(a => {
+        const tr = document.createElement("tr");
+        const fBadge = a.faltas_mas_7 === "Sí"
+          ? '<span class="sf-badge sf-badge-red">Sí</span>'
+          : '<span class="sf-badge sf-badge-neutral">No</span>';
+        const clr = a.Class === "L" ? "sf-badge-red" : (a.Class === "M" ? "sf-badge-amber" : "sf-badge-green");
+        tr.innerHTML = `
+          <td style="padding:11px 16px;font-weight:700;color:var(--sf-text);">${a.alumno_id}</td>
+          <td style="padding:11px 16px;">${a.GradeID}</td>
+          <td style="padding:11px 16px;">${a.Topic}</td>
+          <td style="padding:11px 16px;font-weight:700;color:var(--sf-red-700);">${Number(a.indice_participacion).toFixed(2)}%</td>
+          <td style="padding:11px 16px;">${a.VisITedResources}</td>
+          <td style="padding:11px 16px;">${fBadge}</td>
+          <td style="padding:11px 16px;"><span class="sf-badge ${clr}">${a.Class}</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    filtroRiesgo.addEventListener("input", e => {
       const q = e.target.value.trim().toLowerCase();
-      renderTablaRiesgo(
-        alumnosRiesgo.filter(
-          (a) => a.alumno_id.toLowerCase().includes(q) || a.Topic.toLowerCase().includes(q)
-        )
+      const filtrados = alumnosRiesgo.filter(
+        a => a.alumno_id.toLowerCase().includes(q) || a.Topic.toLowerCase().includes(q)
       );
+      renderStudentCards(filtrados);
+      if (!contTabla.hidden) renderTablaRiesgo(filtrados);
     });
 
     fetch(`${API_BASE}/alumnos/riesgo`)
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => {
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
         alumnosRiesgo = data.alumnos || fallbackRiesgo;
         document.getElementById("kpi-riesgo-total").textContent = String(alumnosRiesgo.length);
-        document.getElementById("kpi-riesgo-pct").textContent = `${((alumnosRiesgo.length / 480) * 100).toFixed(1)}%`;
+        document.getElementById("kpi-riesgo-pct").textContent   = `${((alumnosRiesgo.length/480)*100).toFixed(1)}%`;
         document.getElementById("riesgo-fuente-info").textContent =
-          `Mostrando los ${alumnosRiesgo.length} alumnos en riesgo desde GET /alumnos/riesgo.`;
-        renderTablaRiesgo(alumnosRiesgo);
+          `${alumnosRiesgo.length} alumnos en riesgo desde GET /alumnos/riesgo.`;
+        renderStudentCards(alumnosRiesgo);
       })
       .catch(() => {
         document.getElementById("riesgo-fuente-info").textContent =
-          "Mostrando muestra local (inicia python run.py para cargar los 114 registros desde FastAPI).";
-        renderTablaRiesgo(alumnosRiesgo);
+          "Muestra local (inicia python run.py para cargar desde FastAPI).";
+        renderStudentCards(alumnosRiesgo);
       });
 
+    // — Asignaturas críticas —
     const fallbackTemas = [
-      { Topic: "IT", nota_promedio: 1.76, indice_participacion_promedio: 31.86, total_alumnos: 95 },
-      { Topic: "Spanish", nota_promedio: 1.88, indice_participacion_promedio: 40.72, total_alumnos: 25 },
-      { Topic: "Math", nota_promedio: 1.95, indice_participacion_promedio: 35.76, total_alumnos: 21 },
-      { Topic: "Arabic", nota_promedio: 2.03, indice_participacion_promedio: 45.14, total_alumnos: 59 },
-      { Topic: "History", nota_promedio: 2.05, indice_participacion_promedio: 62.67, total_alumnos: 19 },
-      { Topic: "French", nota_promedio: 2.06, indice_participacion_promedio: 40.62, total_alumnos: 65 },
-      { Topic: "Chemistry", nota_promedio: 2.08, indice_participacion_promedio: 51.89, total_alumnos: 24 },
-      { Topic: "Quran", nota_promedio: 2.09, indice_participacion_promedio: 51.92, total_alumnos: 22 },
-      { Topic: "Science", nota_promedio: 2.12, indice_participacion_promedio: 54.28, total_alumnos: 51 },
-      { Topic: "English", nota_promedio: 2.16, indice_participacion_promedio: 45.58, total_alumnos: 45 },
-      { Topic: "Geology", nota_promedio: 2.25, indice_participacion_promedio: 67.40, total_alumnos: 24 },
-      { Topic: "Biology", nota_promedio: 2.40, indice_participacion_promedio: 60.62, total_alumnos: 30 }
+      { Topic:"IT",        nota_promedio:1.76, indice_participacion_promedio:31.86, total_alumnos:95 },
+      { Topic:"Spanish",   nota_promedio:1.88, indice_participacion_promedio:40.72, total_alumnos:25 },
+      { Topic:"Math",      nota_promedio:1.95, indice_participacion_promedio:35.76, total_alumnos:21 },
+      { Topic:"Arabic",    nota_promedio:2.03, indice_participacion_promedio:45.14, total_alumnos:59 },
+      { Topic:"History",   nota_promedio:2.05, indice_participacion_promedio:62.67, total_alumnos:19 },
+      { Topic:"French",    nota_promedio:2.06, indice_participacion_promedio:40.62, total_alumnos:65 },
+      { Topic:"Chemistry", nota_promedio:2.08, indice_participacion_promedio:51.89, total_alumnos:24 },
+      { Topic:"Quran",     nota_promedio:2.09, indice_participacion_promedio:51.92, total_alumnos:22 },
+      { Topic:"Science",   nota_promedio:2.12, indice_participacion_promedio:54.28, total_alumnos:51 },
+      { Topic:"English",   nota_promedio:2.16, indice_participacion_promedio:45.58, total_alumnos:45 },
+      { Topic:"Geology",   nota_promedio:2.25, indice_participacion_promedio:67.40, total_alumnos:24 },
+      { Topic:"Biology",   nota_promedio:2.40, indice_participacion_promedio:60.62, total_alumnos:30 },
     ];
 
     function renderTablaTemas(temas) {
       const tbody = document.getElementById("tabla-temas-body");
       tbody.innerHTML = "";
-      temas.forEach((tema, idx) => {
+      temas.forEach((t, idx) => {
         const tr = document.createElement("tr");
-        tr.className = "hover:bg-slate-50";
-        let prioridad = '<span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Estable</span>';
-        if (tema.nota_promedio < 2.0) {
-          prioridad = '<span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">Crítica</span>';
-        } else if (tema.nota_promedio < 2.1) {
-          prioridad = '<span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Atención</span>';
-        }
+        let pBadge = '<span class="sf-badge sf-badge-green">Estable</span>';
+        if (t.nota_promedio < 2.0) pBadge = '<span class="sf-badge sf-badge-red">Crítica</span>';
+        else if (t.nota_promedio < 2.1) pBadge = '<span class="sf-badge sf-badge-amber">Atención</span>';
+        const fillW = Math.min(t.indice_participacion_promedio, 100);
         tr.innerHTML = `
-          <td class="px-4 py-3 text-slate-500 font-medium">${idx + 1}</td>
-          <td class="px-4 py-3 font-semibold text-slate-900">${tema.Topic}</td>
-          <td class="px-4 py-3 font-medium text-slate-800">${Number(tema.nota_promedio).toFixed(2)} / 3.00</td>
-          <td class="px-4 py-3">
-            <div class="flex items-center gap-2">
-              <div class="w-24 bg-slate-200 rounded-full h-2">
-                <div class="bg-blue-600 h-2 rounded-full" style="width: ${Math.min(tema.indice_participacion_promedio, 100)}%"></div>
+          <td style="padding:11px 16px;color:var(--sf-muted);font-weight:600;">${idx + 1}</td>
+          <td style="padding:11px 16px;font-weight:700;color:var(--sf-text);">${t.Topic}</td>
+          <td style="padding:11px 16px;font-weight:600;">${Number(t.nota_promedio).toFixed(2)} / 3.00</td>
+          <td style="padding:11px 16px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="sf-progress-bar__track" style="width:80px;">
+                <div class="sf-progress-bar__fill" style="width:${fillW}%;"></div>
               </div>
-              <span class="text-slate-700 font-medium">${Number(tema.indice_participacion_promedio).toFixed(2)}</span>
+              <span style="font-weight:600;">${Number(t.indice_participacion_promedio).toFixed(1)}</span>
             </div>
           </td>
-          <td class="px-4 py-3 text-slate-600">${tema.total_alumnos}</td>
-          <td class="px-4 py-3">${prioridad}</td>
+          <td style="padding:11px 16px;">${t.total_alumnos}</td>
+          <td style="padding:11px 16px;">${pBadge}</td>
         `;
         tbody.appendChild(tr);
       });
     }
 
     fetch(`${API_BASE}/reporte/temas`)
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => renderTablaTemas(data.temas || fallbackTemas))
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => renderTablaTemas(data.temas || fallbackTemas))
       .catch(() => renderTablaTemas(fallbackTemas));
 
-    // ==================== 4. PORTAL ESTUDIANTE Y GAUGE ====================
-    const ARC_LENGTH = 282.74;
-    const SALON_AVG = 45.69;
+    // ==================== 5. GAUGE DINÁMICO ====================
+    // Gauge con semicírculo de 180° → pathLength = π * r = π * 100 ≈ 314.16
+    const ARC_LENGTH   = 314.16;
+    const SALON_AVG    = 45.69;
     let currentStudentPct = 26.25;
 
-    const gaugeSvg = document.getElementById("participation-gauge");
-    const gaugeProgress = document.getElementById("gauge-progress");
-    const gaugeValueText = document.getElementById("gauge-value-text");
-    const labelAlumnoPct = document.getElementById("label-alumno-pct");
-    const avgMarker = document.getElementById("avg-marker");
-    const btnActual = document.getElementById("btn-estado-actual");
-    const btnSimular = document.getElementById("btn-simular-avance");
+    const gaugeProgress   = document.getElementById("gauge-progress");
+    const gaugeValueText  = document.getElementById("gauge-value-text");
+    const labelAlumnoPct  = document.getElementById("label-alumno-pct");
+    const avgMarkerEl     = document.getElementById("avg-marker");
+    const avgMarkerLabel  = document.getElementById("avg-marker-label");
+    const gaugeSvg        = document.getElementById("participation-gauge");
 
-    function positionAvgMarker(pct) {
+    function posAvgMarker(pct) {
+      // El arco va de 180° (izquierda) a 0° (derecha), centro en (130, 130), r=100
       const angleRad = Math.PI * (1 - pct / 100);
-      avgMarker.setAttribute("x1", (110 + 79 * Math.cos(angleRad)).toFixed(2));
-      avgMarker.setAttribute("y1", (110 - 79 * Math.sin(angleRad)).toFixed(2));
-      avgMarker.setAttribute("x2", (110 + 101 * Math.cos(angleRad)).toFixed(2));
-      avgMarker.setAttribute("y2", (110 - 101 * Math.sin(angleRad)).toFixed(2));
+      const r1 = 88, r2 = 110;
+      const cx = 130, cy = 130;
+      avgMarkerEl.setAttribute("x1", (cx + r1 * Math.cos(angleRad)).toFixed(1));
+      avgMarkerEl.setAttribute("y1", (cy - r1 * Math.sin(angleRad)).toFixed(1));
+      avgMarkerEl.setAttribute("x2", (cx + r2 * Math.cos(angleRad)).toFixed(1));
+      avgMarkerEl.setAttribute("y2", (cy - r2 * Math.sin(angleRad)).toFixed(1));
+      // Etiqueta
+      const lx = cx + 72 * Math.cos(angleRad);
+      const ly = cy - 72 * Math.sin(angleRad);
+      avgMarkerLabel.setAttribute("x", lx.toFixed(1));
+      avgMarkerLabel.setAttribute("y", (ly - 6).toFixed(1));
     }
 
     function updateGauge(pct) {
       currentStudentPct = pct;
-      const clamped = Math.max(0, Math.min(100, pct));
-      gaugeProgress.style.strokeDashoffset = (ARC_LENGTH * (1 - clamped / 100)).toFixed(2);
-      gaugeProgress.setAttribute(
-        "stroke",
-        clamped >= SALON_AVG ? "#16a34a" : (clamped >= 25 ? "#f59e0b" : "#dc2626")
-      );
-      gaugeValueText.textContent = `${clamped.toFixed(2)}%`;
-      labelAlumnoPct.textContent = `${clamped.toFixed(2)}%`;
+      const c = Math.max(0, Math.min(100, pct));
+      gaugeProgress.style.strokeDashoffset = (ARC_LENGTH * (1 - c / 100)).toFixed(2);
+      gaugeValueText.textContent = `${c.toFixed(2)}%`;
+      labelAlumnoPct.textContent = `${c.toFixed(2)}%`;
       gaugeSvg.setAttribute(
         "aria-label",
-        `Velocímetro de participación: alumno ${clamped.toFixed(2)}%, promedio del salón ${SALON_AVG}%`
+        `Velocímetro: alumno ${c.toFixed(2)}%, promedio del salón ${SALON_AVG}%`
       );
     }
 
-    btnActual.addEventListener("click", () => updateGauge(26.25));
-    btnSimular.addEventListener("click", () => updateGauge(48.50));
-    positionAvgMarker(SALON_AVG);
+    document.getElementById("btn-estado-actual").addEventListener("click", () => updateGauge(26.25));
+    document.getElementById("btn-simular-avance").addEventListener("click", () => updateGauge(48.50));
+    posAvgMarker(SALON_AVG);
 
-    // ==================== 5. MODAL DE LECTURA + API ====================
-    const readingModal = document.getElementById("reading-modal");
-    const closeModalBtn = document.getElementById("close-reading-modal");
-    const cancelModalBtn = document.getElementById("modal-cancel-btn");
-    const modalQuizForm = document.getElementById("modal-quiz-form");
-    const modalFeedback = document.getElementById("modal-quiz-feedback");
+    // ==================== 6. MODAL DE LECTURA + API ====================
+    const readingModal    = document.getElementById("reading-modal");
+    const closeModalBtn   = document.getElementById("close-reading-modal");
+    const cancelModalBtn  = document.getElementById("modal-cancel-btn");
+    const modalQuizForm   = document.getElementById("modal-quiz-form");
+    const modalFeedback   = document.getElementById("modal-quiz-feedback");
     const modalMarkReadBtn = document.getElementById("modal-mark-read-btn");
-    const radioInputs = modalQuizForm.querySelectorAll('input[name="modal_quiz"]');
+    const radioInputs     = modalQuizForm.querySelectorAll('input[name="modal_quiz"]');
 
     function openReadingModal() {
+      // Reset del formulario
+      modalQuizForm.reset();
+      modalFeedback.innerHTML = "";
+      modalFeedback.className = "";
+      modalMarkReadBtn.disabled = true;
+      modalMarkReadBtn.textContent = "✓ Marcar como leído";
       readingModal.showModal();
     }
 
     document.getElementById("open-pending-reading-btn").addEventListener("click", openReadingModal);
-    document.querySelectorAll(".open-reading-trigger").forEach((btn) => {
+    document.querySelectorAll(".open-reading-trigger").forEach(btn => {
       btn.addEventListener("click", openReadingModal);
     });
 
-    closeModalBtn.addEventListener("click", () => readingModal.close());
+    closeModalBtn.addEventListener("click",  () => readingModal.close());
     cancelModalBtn.addEventListener("click", () => readingModal.close());
+    readingModal.addEventListener("click", e => {
+      if (e.target === readingModal) readingModal.close();
+    });
 
     modalQuizForm.addEventListener("change", async (event) => {
-      const selected = event.target;
-      if (!selected.matches('input[name="modal_quiz"]')) return;
+      const sel = event.target;
+      if (!sel.matches('input[name="modal_quiz"]')) return;
 
-      let habilitar = selected.value === "b";
-      let mensaje = habilitar
+      let habilitar = sel.value === "b";
+      let mensaje   = habilitar
         ? "✓ Respuesta correcta. Ya puedes marcar la lectura como leída."
         : "✕ Respuesta incorrecta. Revisa el segundo párrafo e inténtalo de nuevo.";
 
@@ -945,49 +949,49 @@
         const res = await fetch(`${API_BASE}/lectura/registrar_intento`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            alumno_id: "A042",
-            tema: "IT",
-            respuesta: selected.value
-          })
+          body: JSON.stringify({ alumno_id: "A042", tema: "IT", respuesta: sel.value })
         });
         if (res.ok) {
           const data = await res.json();
           habilitar = Boolean(data.habilitar_marcar_leido);
-          mensaje = `${habilitar ? "✓" : "✕"} Intento #${data.numero_intento}: ${data.mensaje}`;
+          mensaje   = `${habilitar ? "✓" : "✕"} Intento #${data.numero_intento}: ${data.mensaje}`;
         }
-      } catch {
-        // Fallback local si no se está ejecutando el servidor FastAPI
-      }
+      } catch { /* Fallback local */ }
 
-      radioInputs.forEach((input) => {
-        input.setAttribute("aria-invalid", habilitar ? "false" : "true");
-      });
-
+      radioInputs.forEach(inp => inp.setAttribute("aria-invalid", habilitar ? "false" : "true"));
       modalMarkReadBtn.disabled = !habilitar;
-      modalFeedback.className = habilitar
-        ? "text-sm font-medium mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800"
-        : "text-sm font-medium mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-800";
-      modalFeedback.textContent = mensaje;
+
+      modalFeedback.className = "";
+      modalFeedback.innerHTML = "";
+      const fbEl = document.createElement("div");
+      fbEl.className = habilitar ? "sf-feedback-success" : "sf-feedback-error";
+      fbEl.textContent = mensaje;
+      modalFeedback.appendChild(fbEl);
     });
 
     modalMarkReadBtn.addEventListener("click", () => {
       if (modalMarkReadBtn.disabled) return;
-      modalMarkReadBtn.textContent = "✓ Leído";
+      modalMarkReadBtn.textContent = "✓ ¡Leído!";
       modalMarkReadBtn.disabled = true;
 
-      // Actualizar estado visual en el roadmap
-      document.getElementById("roadmap-dot-3").className =
-        "absolute -start-3.5 flex items-center justify-center w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold ring-4 ring-white";
+      // Actualizar roadmap
+      document.getElementById("roadmap-dot-3").className = "sf-roadmap-node sf-roadmap-node--done";
       document.getElementById("roadmap-dot-3").textContent = "✓";
-      document.getElementById("roadmap-card-3").className =
-        "p-4 rounded-lg border border-emerald-200 bg-emerald-50/60";
-      document.getElementById("roadmap-badge-3").className =
-        "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800";
+      document.getElementById("roadmap-item-3").classList.add("done");
+      document.getElementById("roadmap-badge-3").className = "sf-badge sf-badge-green";
       document.getElementById("roadmap-badge-3").textContent = "✓ Completada";
+      document.querySelector(".open-reading-trigger")?.remove();
       document.getElementById("roadmap-progress-badge").textContent = "3 de 4 completadas";
+      document.getElementById("progress-pct-label").textContent = "75%";
+      document.getElementById("module-progress-bar").style.width = "75%";
+
+      // Actualizar alerta
+      const alertCont = document.getElementById("student-alert-container");
+      alertCont.className = "sf-alert sf-alert-green";
+      alertCont.querySelector(".sf-alert__icon").textContent = "✓";
+      alertCont.querySelector(".sf-alert__label").textContent = "¡Progreso registrado!";
       document.getElementById("student-alert-message").innerHTML =
-        '¡Buen trabajo! Te queda <strong>1 lectura pendiente</strong>. Tu índice proyectado sube hacia el promedio del salón.';
+        'Lectura marcada como leída. Te queda <strong>1 lectura pendiente</strong>. ¡Sigue así!';
 
       updateGauge(37.50);
       readingModal.close();

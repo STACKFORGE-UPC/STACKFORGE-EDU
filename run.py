@@ -1,4 +1,21 @@
+"""
+run.py — Launcher DevOps STACKFORGE v2
+======================================
+Arranca el backend FastAPI (puerto 8000) y el frontend HTTP (puerto 3000),
+vigila cambios en frontend/ para re-indexar el RAG automáticamente,
+y abre el navegador.  Cierre limpio con Ctrl + C.
+
+Dependencias opcionales:
+  pip install watchdog        → vigilante de archivos en tiempo real
+  pip install fastapi uvicorn → servidor backend
+"""
+
+from __future__ import annotations
+
 import http.server
+import importlib.util
+import logging
+import os
 import socket
 import socketserver
 import sqlite3
@@ -9,43 +26,143 @@ import time
 import webbrowser
 from pathlib import Path
 
-RAIZ_PROYECTO = Path(__file__).resolve().parent
-CARPETA_DATA = RAIZ_PROYECTO / "data"
+# ---------------------------------------------------------------------------
+# Logging con timestamp
+# ---------------------------------------------------------------------------
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s  %(levelname)-8s %(message)s",
+    datefmt="%H:%M:%S",
+)
+log = logging.getLogger("stackforge")
+
+# ---------------------------------------------------------------------------
+# Rutas del proyecto
+# ---------------------------------------------------------------------------
+RAIZ_PROYECTO   = Path(__file__).resolve().parent
+CARPETA_DATA    = RAIZ_PROYECTO / "data"
 CARPETA_BACKEND = RAIZ_PROYECTO / "backend"
 CARPETA_FRONTEND = RAIZ_PROYECTO / "frontend"
-CARPETA_REPORTS = RAIZ_PROYECTO / "reports"
+CARPETA_REPORTS  = RAIZ_PROYECTO / "reports"
 
-RUTA_DB = CARPETA_DATA / "plataforma_educativa.db"
-PUERTO_BACKEND = 8000
+RUTA_DB         = CARPETA_DATA / "plataforma_educativa.db"
+RUTA_RAG_MODULE = CARPETA_BACKEND / "asistente_rag.py"
+
+PUERTO_BACKEND  = 8000
 PUERTO_FRONTEND = 3000
-URL_FRONTEND = f"http://localhost:{PUERTO_FRONTEND}"
+URL_FRONTEND    = f"http://localhost:{PUERTO_FRONTEND}"
 
 
+# ===========================================================================
+# A. SERVIDOR HTTP FRONTEND — traduce /reports y /data a sus carpetas reales
+# ===========================================================================
 class FrontendHandler(http.server.SimpleHTTPRequestHandler):
-    """Sirve frontend/ en la raíz y expone /reports y /data para recursos del dashboard."""
+    """Sirve frontend/ en la raíz y expone /reports y /data."""
 
     def translate_path(self, path: str) -> str:
         ruta_limpia = path.split("?", 1)[0].split("#", 1)[0]
         if ruta_limpia.startswith("/reports/"):
-            rel = ruta_limpia.removeprefix("/reports/")
-            return str(CARPETA_REPORTS / rel)
+            return str(CARPETA_REPORTS / ruta_limpia.removeprefix("/reports/"))
         if ruta_limpia.startswith("/data/"):
-            rel = ruta_limpia.removeprefix("/data/")
-            return str(CARPETA_DATA / rel)
+            return str(CARPETA_DATA / ruta_limpia.removeprefix("/data/"))
         return super().translate_path(path)
 
-    def log_message(self, format: str, *args: object) -> None:
-        # Silenciar logs HTTP verbosos en consola para mantener salida limpia
-        pass
+    def log_message(self, fmt: str, *args: object) -> None:
+        pass  # Silenciar logs HTTP para mantener la consola limpia
 
 
 class ReusableTCPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
-    daemon_threads = True
+    daemon_threads      = True
 
 
+# ===========================================================================
+# B. VIGILANTE DE ARCHIVOS RAG (watchdog)
+# ===========================================================================
+def _tiene_watchdog() -> bool:
+    return importlib.util.find_spec("watchdog") is not None
+
+
+def _reindexar_rag() -> None:
+    """Llama a ingestar_documentos_lms() del módulo RAG en un hilo aparte."""
+    def _tarea() -> None:
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "asistente_rag", RUTA_RAG_MODULE
+            )
+            if spec is None or spec.loader is None:
+                log.warning("[RAG] No se pudo cargar asistente_rag.py para re-indexar.")
+                return
+            modulo = importlib.util.module_from_spec(spec)
+            # Añadir backend al path para que el módulo resuelva sus imports
+            sys.path.insert(0, str(CARPETA_BACKEND))
+            spec.loader.exec_module(modulo)  # type: ignore[arg-type]
+            if hasattr(modulo, "ingestar_documentos_lms"):
+                modulo.ingestar_documentos_lms()
+                log.info("[RAG] ¡Asistente RAG actualizado correctamente!")
+            else:
+                log.warning("[RAG] La función ingestar_documentos_lms() no fue encontrada.")
+        except Exception as exc:  # pylint: disable=broad-except
+            log.error("[RAG] Error durante la re-indexación: %s", exc)
+
+    threading.Thread(target=_tarea, daemon=True, name="rag-reindex").start()
+
+
+def iniciar_vigilante() -> None:
+    """
+    Lanza un FileSystemEventHandler de watchdog sobre la carpeta frontend/.
+    Si watchdog no está instalado, avisa y continúa sin vigilancia.
+    """
+    if not _tiene_watchdog():
+        log.warning(
+            "[RAG] 'watchdog' no está instalado. "
+            "Instálalo con: pip install watchdog\n"
+            "         El vigilante de re-indexación automática no estará activo."
+        )
+        return
+
+    from watchdog.events import FileSystemEvent, FileSystemEventHandler
+    from watchdog.observers import Observer
+
+    # Tiempo de debounce (segundos) para evitar re-indexaciones duplicadas
+    _DEBOUNCE = 2.0
+    _ultimo: dict[str, float] = {"t": 0.0}
+
+    class LMSEventHandler(FileSystemEventHandler):
+        EXTENSIONES = {".html", ".css", ".js", ".md", ".txt"}
+
+        def on_modified(self, event: FileSystemEvent) -> None:
+            self._disparar(event.src_path)
+
+        def on_created(self, event: FileSystemEvent) -> None:
+            self._disparar(event.src_path)
+
+        def _disparar(self, src_path: str) -> None:
+            if Path(src_path).suffix.lower() not in self.EXTENSIONES:
+                return
+            ahora = time.monotonic()
+            if ahora - _ultimo["t"] < _DEBOUNCE:
+                return
+            _ultimo["t"] = ahora
+            log.info(
+                "[INFO] Detectado cambio en el contenido del LMS (%s). "
+                "Re-indexando la base de datos vectorial...",
+                Path(src_path).name,
+            )
+            _reindexar_rag()
+
+    observer = Observer()
+    observer.schedule(LMSEventHandler(), str(CARPETA_FRONTEND), recursive=True)
+    observer.daemon = True
+    observer.start()
+    log.info("[RAG] Vigilante activo → monitoreando %s", CARPETA_FRONTEND)
+
+
+# ===========================================================================
+# C. HELPERS
+# ===========================================================================
 def verificar_entorno() -> None:
-    """Verifica carpetas del proyecto e inicializa la base de datos si falta."""
+    """Verifica carpetas e inicializa la base de datos si no existe."""
     for carpeta in (CARPETA_DATA, CARPETA_BACKEND, CARPETA_FRONTEND, CARPETA_REPORTS):
         carpeta.mkdir(parents=True, exist_ok=True)
 
@@ -53,24 +170,24 @@ def verificar_entorno() -> None:
     if RUTA_DB.exists():
         try:
             with sqlite3.connect(RUTA_DB) as conn:
-                existe_tabla = conn.execute(
+                existe = conn.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alumnos';"
                 ).fetchone()
-                db_valida = existe_tabla is not None
+                db_valida = existe is not None
         except sqlite3.Error:
             db_valida = False
 
     if not db_valida:
-        print("[1/4] Base de datos no inicializada. Ejecutando backend/inicializar_db.py ...")
+        log.info("[1/4] Base de datos no inicializada. Ejecutando inicializar_db.py ...")
         subprocess.run(
             [sys.executable, str(CARPETA_BACKEND / "inicializar_db.py")],
             check=True,
         )
     else:
-        print(f"[1/4] Estructura y base de datos verificadas ({RUTA_DB.name}).")
+        log.info("[1/4] Estructura y base de datos verificadas (%s).", RUTA_DB.name)
 
 
-def esperar_puerto(host: str, puerto: int, timeout: float = 10.0) -> bool:
+def esperar_puerto(host: str, puerto: int, timeout: float = 12.0) -> bool:
     """Espera hasta que un puerto TCP acepte conexiones."""
     inicio = time.monotonic()
     while time.monotonic() - inicio < timeout:
@@ -82,8 +199,7 @@ def esperar_puerto(host: str, puerto: int, timeout: float = 10.0) -> bool:
     return False
 
 
-def detener_proceso(proc: subprocess.Popen[bytes] | None) -> None:
-    """Detiene de forma ordenada un subproceso en ejecución."""
+def detener_proceso(proc: subprocess.Popen | None) -> None:  # type: ignore[type-arg]
     if proc is None or proc.poll() is not None:
         return
     proc.terminate()
@@ -94,52 +210,69 @@ def detener_proceso(proc: subprocess.Popen[bytes] | None) -> None:
         proc.wait(timeout=2)
 
 
+# ===========================================================================
+# D. PUNTO DE ENTRADA
+# ===========================================================================
 def main() -> None:
+    # 1. Verificar entorno
     verificar_entorno()
 
-    # 2. Lanzar servidor Backend (FastAPI + Uvicorn en puerto 8000)
-    print(f"[2/4] Iniciando servidor Backend (FastAPI) en http://127.0.0.1:{PUERTO_BACKEND} ...")
+    # 2. Lanzar servidor Backend (FastAPI + Uvicorn)
+    log.info("[2/4] Iniciando servidor Backend (FastAPI) en http://127.0.0.1:%d ...", PUERTO_BACKEND)
+
+    env_backend = os.environ.copy()
+    env_backend["PYTHONPATH"] = str(CARPETA_BACKEND)
+
     backend_proc = subprocess.Popen(
         [
-            sys.executable,
-            "-m",
-            "uvicorn",
+            sys.executable, "-m", "uvicorn",
             "servidor_api:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(PUERTO_BACKEND),
+            "--host", "127.0.0.1",
+            "--port", str(PUERTO_BACKEND),
         ],
         cwd=str(CARPETA_BACKEND),
+        env=env_backend,
     )
 
-    # 3. Lanzar servidor Frontend (HTTP Server en puerto 3000)
-    handler = lambda *args, **kwargs: FrontendHandler(
-        *args, directory=str(CARPETA_FRONTEND), **kwargs
-    )
+    # 3. Lanzar servidor Frontend (HTTP en puerto 3000)
+    handler = lambda *a, **kw: FrontendHandler(*a, directory=str(CARPETA_FRONTEND), **kw)
     httpd = ReusableTCPServer(("127.0.0.1", PUERTO_FRONTEND), handler)
-    frontend_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    frontend_thread.start()
-    print(f"[3/4] Iniciando servidor Frontend (HTTP) en {URL_FRONTEND} ...")
+    threading.Thread(target=httpd.serve_forever, daemon=True, name="http-frontend").start()
+    log.info("[3/4] Iniciando servidor Frontend (HTTP) en %s ...", URL_FRONTEND)
+
+    # 3b. Iniciar vigilante RAG
+    iniciar_vigilante()
 
     try:
-        esperar_puerto("127.0.0.1", PUERTO_BACKEND, timeout=10.0)
-        esperar_puerto("127.0.0.1", PUERTO_FRONTEND, timeout=5.0)
+        # Esperar a que ambos servidores estén listos
+        backend_ok  = esperar_puerto("127.0.0.1", PUERTO_BACKEND,  timeout=12.0)
+        frontend_ok = esperar_puerto("127.0.0.1", PUERTO_FRONTEND, timeout=5.0)
+
+        if not backend_ok:
+            log.warning("El backend tardó más de lo esperado. Verifica uvicorn.")
+        if not frontend_ok:
+            log.warning("El servidor frontend no respondió en 5s.")
 
         # 4. Abrir navegador
-        print(f"[4/4] Abriendo navegador en {URL_FRONTEND} ...")
-        print("Presiona Ctrl + C para detener ambos servidores de forma segura.")
+        log.info("[4/4] Abriendo navegador en %s ...", URL_FRONTEND)
+        log.info("=" * 58)
+        log.info("  STACKFORGE listo.  Presiona Ctrl+C para detener.")
+        log.info("  Frontend : %s", URL_FRONTEND)
+        log.info("  Backend  : http://127.0.0.1:%d/docs", PUERTO_BACKEND)
+        log.info("=" * 58)
         webbrowser.open(URL_FRONTEND)
 
+        # Mantener vivo hasta que el backend termine o el usuario interrumpa
         while backend_proc.poll() is None:
             time.sleep(0.5)
+
     except KeyboardInterrupt:
-        print("\nDeteniendo servidores de forma ordenada...")
+        log.info("\nSeñal de interrupción recibida. Deteniendo servidores...")
     finally:
         httpd.shutdown()
         httpd.server_close()
         detener_proceso(backend_proc)
-        print("Servidores detenidos correctamente. Puertos liberados.")
+        log.info("Servidores detenidos correctamente. Puertos liberados.")
 
 
 if __name__ == "__main__":
