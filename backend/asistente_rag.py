@@ -2,7 +2,6 @@ import json
 import math
 import os
 import re
-import sqlite3
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -12,7 +11,9 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import psycopg2
 
+from db_config import conectar_postgres
 from sistema_alertas import evaluar_alertas_escolares
 
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
@@ -20,7 +21,6 @@ CARPETA_DATA = RAIZ_PROYECTO / "data"
 CARPETA_FRONTEND = RAIZ_PROYECTO / "frontend"
 
 RUTA_CSV = CARPETA_DATA / "xAPI-Edu-Data_enriched.csv"
-RUTA_DB = CARPETA_DATA / "plataforma_educativa.db"
 RUTA_VECTOR_STORE = CARPETA_DATA / "vector_store_lms.json"
 
 STOPWORDS_ES = {
@@ -210,11 +210,10 @@ def buscar_contexto_curso(
 def obtener_ficha_alumno(
     alumno_id: str,
     ruta_csv: Path = RUTA_CSV,
-    ruta_db: Path = RUTA_DB,
 ) -> str:
     """
     Recupera la ficha analítica de un alumno desde xAPI-Edu-Data_enriched.csv
-    y su historial de intentos desde plataforma_educativa.db como texto limpio.
+    y su historial de intentos desde PostgreSQL como texto limpio.
     """
     df = pd.read_csv(ruta_csv)
     fila = df.loc[df["alumno_id"] == alumno_id]
@@ -243,26 +242,28 @@ def obtener_ficha_alumno(
         f"- Alertas activas ({len(motivos_alerta) if alertas else 0}): {', '.join(motivos_alerta)}",
     ]
 
-    if ruta_db.exists():
-        with sqlite3.connect(ruta_db) as conn:
-            conn.row_factory = sqlite3.Row
-            intentos = conn.execute(
-                """
-                SELECT tema, numero_intento, respuesta_correcta, fecha_hora
-                FROM intentos_lectura
-                WHERE alumno_id = ?
-                ORDER BY id ASC;
-                """,
-                (alumno_id,),
-            ).fetchall()
-            estados = conn.execute(
-                """
-                SELECT tema, marcado_leido
-                FROM estado_recursos
-                WHERE alumno_id = ?;
-                """,
-                (alumno_id,),
-            ).fetchall()
+    try:
+        with conectar_postgres(dict_cursor=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT tema, numero_intento, respuesta_correcta, fecha_hora
+                    FROM intentos_lectura
+                    WHERE alumno_id = %s
+                    ORDER BY id ASC;
+                    """,
+                    (alumno_id,),
+                )
+                intentos = cur.fetchall()
+                cur.execute(
+                    """
+                    SELECT tema, marcado_leido
+                    FROM estado_recursos
+                    WHERE alumno_id = %s;
+                    """,
+                    (alumno_id,),
+                )
+                estados = cur.fetchall()
 
         if intentos:
             lineas.append("- Historial de intentos en LMS:")
@@ -281,6 +282,8 @@ def obtener_ficha_alumno(
                 for e in estados
             )
             lineas.append(f"- Estado de lecturas: {resumen_leido}")
+    except psycopg2.Error:
+        lineas.append("- Historial de intentos en LMS: PostgreSQL no disponible en este entorno.")
 
     return "\n".join(lineas)
 
@@ -317,17 +320,36 @@ def _sintetizar_respuesta_pedagogica(
         partes.append(ficha_alumno)
 
         partes.append("\n[2. Plan de Intervención Pedagógica Sugerido]")
-        if "Inasistencias críticas acumuladas" in ficha_alumno:
+        texto_lower = ficha_alumno.lower()
+        pasos_agregados = False
+
+        if "above-7" in texto_lower or "inasistencias críticas" in texto_lower or "faltas > 7: sí" in texto_lower:
             partes.append(
-                "• Seguimiento de asistencia: Contactar al apoderado/tutor y revisar causas de las faltas (> 7 días)."
+                "• Seguimiento de asistencia: Contactar al apoderado/tutor y revisar causas de las inasistencias (> 7 días)."
             )
-        if "Lecturas y recursos pendientes" in ficha_alumno:
+            pasos_agregados = True
+
+        if "visitedresources" in texto_lower or "lecturas y recursos pendientes" in texto_lower or "crítico" in texto_lower or "preventivo" in texto_lower:
             partes.append(
-                "• Nivelación de contenidos: Asignar la lectura guiada del LMS con micro-cuestionario obligatorio antes de la próxima sesión."
+                "• Nivelación de contenidos: Asignar la lectura guiada del LMS con micro-cuestionario obligatorio y retroalimentación inmediata."
             )
-        if "Baja participación en clase" in ficha_alumno:
+            pasos_agregados = True
+
+        if "raisedhands" in texto_lower or "discussion" in texto_lower or "baja participación" in texto_lower:
             partes.append(
-                "• Activación en aula: Promover participación progresiva (preguntas dirigidas de baja presión y foros breves)."
+                "• Activación en aula y foros: Implementar preguntas dirigidas de baja presión y metas semanales breves en foros de discusión."
+            )
+            pasos_agregados = True
+
+        if "announcementsview" in texto_lower:
+            partes.append(
+                "• Comunicación y seguimiento: Activar recordatorios semanales de anuncios clave y verificar lectura antes de evaluaciones."
+            )
+            pasos_agregados = True
+
+        if not pasos_agregados:
+            partes.append(
+                "• Consolidación del aprendizaje: Mantener el ritmo actual mediante retos de profundización y tutoría entre pares."
             )
 
     if chunks_curso:
@@ -348,15 +370,16 @@ def consultar_asistente_rag(
     pregunta: str,
     usar_ollama: bool = False,
     modelo_ollama: str = "llama3.2",
+    ficha_externa: str | None = None,
 ) -> dict[str, Any]:
     """
     Motor RAG: combina búsqueda vectorial del curso con la ficha del alumno
-    (si se menciona un ID como A003) y genera la respuesta pedagógica.
+    (o una ficha simulada externa) y genera la respuesta pedagógica.
     """
     match_id = re.search(r"\b(A\d{3})\b", pregunta.upper())
     alumno_id = match_id.group(1) if match_id else None
 
-    ficha_alumno = obtener_ficha_alumno(alumno_id) if alumno_id else None
+    ficha_alumno = ficha_externa or (obtener_ficha_alumno(alumno_id) if alumno_id else None)
     chunks_curso = buscar_contexto_curso(pregunta, top_k=3)
 
     prompt_completo = (

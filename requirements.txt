@@ -4,3 +4,7 @@ seaborn
 reportlab
 fastapi
 uvicorn
+watchdog
+psycopg2-binary
+python-dotenv
+httpx

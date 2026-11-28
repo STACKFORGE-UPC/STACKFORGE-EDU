@@ -95,6 +95,35 @@ def obtener_avance_alumno(
     }
 
 
+def calcular_indice_participacion(datos_formulario: dict[str, Any]) -> float:
+    """Calcula el índice de participación promedio (0-100) a partir de los 4 indicadores."""
+    campos = ("raisedhands", "VisITedResources", "AnnouncementsView", "Discussion")
+    valores = [float(datos_formulario.get(campo, 0) or 0) for campo in campos]
+    return round(sum(valores) / len(campos), 2)
+
+
+def clasificar_estado_alumno(datos_formulario: dict[str, Any]) -> str:
+    """
+    Clasifica al alumno en 'Óptimo', 'Estable', 'Preventivo' o 'Crítico'
+    según su indice_participacion y StudentAbsenceDays.
+    """
+    indice = float(
+        datos_formulario.get(
+            "indice_participacion", calcular_indice_participacion(datos_formulario)
+        )
+    )
+    ausencias_raw = str(datos_formulario.get("StudentAbsenceDays", "Under-7")).strip().lower()
+    ausencias_altas = ausencias_raw in {"above-7", "above_7", "sí", "si", "true", "1"}
+
+    if indice < 25 or (indice < 40 and ausencias_altas):
+        return "Crítico"
+    if indice < 45 or ausencias_altas:
+        return "Preventivo"
+    if indice >= 70:
+        return "Óptimo"
+    return "Estable"
+
+
 if __name__ == "__main__":
     print("=== MÓDULO 1: TEMAS A REPASAR (ORDENADOS DE MENOR A MAYOR) ===")
     tabla_temas = calcular_temas_a_repasar()

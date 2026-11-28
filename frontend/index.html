@@ -120,6 +120,7 @@
           <button type="button" role="tab" id="tab-riesgo"     aria-selected="true"  tabindex="0"  class="sf-tab">Alumnos en Riesgo (&lt; 25%)</button>
           <button type="button" role="tab" id="tab-temas"      aria-selected="false" tabindex="-1" class="sf-tab">Asignaturas Críticas</button>
           <button type="button" role="tab" id="tab-validacion" aria-selected="false" tabindex="-1" class="sf-tab">Validación del Índice</button>
+          <button type="button" role="tab" id="tab-simulador"  aria-selected="false" tabindex="-1" class="sf-tab">Simulador de Intervención</button>
         </div>
 
         <!-- PESTAÑA 1: Alumnos en riesgo — tarjetas de alumno -->
@@ -269,6 +270,91 @@
                 Distribución del índice de participación por nivel de rendimiento real (300 DPI).
               </figcaption>
             </figure>
+          </div>
+        </section>
+
+        <!-- PESTAÑA 4: Simulador de Intervención Temprana (IA / RAG) -->
+        <section role="tabpanel" id="panel-simulador" aria-labelledby="tab-simulador" hidden style="padding:24px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:24px;">
+            <div>
+              <h3 class="sf-h3">Simulador de Intervención Temprana con IA (RAG)</h3>
+              <p class="sf-body" style="margin-top:4px;">
+                Ingresa los indicadores de participación y asistencia de un estudiante para clasificar su riesgo y generar un plan pedagógico personalizado.
+              </p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" class="sf-btn sf-btn-ghost sf-btn-sm sim-preset" data-rh="8" data-vr="5" data-av="10" data-di="6" data-ab="Above-7">Caso Crítico</button>
+              <button type="button" class="sf-btn sf-btn-ghost sf-btn-sm sim-preset" data-rh="35" data-vr="30" data-av="40" data-di="28" data-ab="Under-7">Caso Preventivo</button>
+              <button type="button" class="sf-btn sf-btn-ghost sf-btn-sm sim-preset" data-rh="80" data-vr="85" data-av="75" data-di="70" data-ab="Under-7">Caso Óptimo</button>
+            </div>
+          </div>
+
+          <form id="simulador-form" class="sf-card" style="padding:24px;background:var(--sf-bg);margin-bottom:24px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:20px;">
+              <div>
+                <label for="sim-raisedhands" class="sf-label" style="display:block;margin-bottom:6px;">
+                  Manos Levantadas (raisedhands)
+                </label>
+                <input id="sim-raisedhands" name="raisedhands" type="number" min="0" max="100" value="10" required class="sf-input">
+              </div>
+
+              <div>
+                <label for="sim-visited" class="sf-label" style="display:block;margin-bottom:6px;">
+                  Recursos Visitados (VisITedResources)
+                </label>
+                <input id="sim-visited" name="VisITedResources" type="number" min="0" max="100" value="5" required class="sf-input">
+              </div>
+
+              <div>
+                <label for="sim-announcements" class="sf-label" style="display:block;margin-bottom:6px;">
+                  Anuncios Vistos (AnnouncementsView)
+                </label>
+                <input id="sim-announcements" name="AnnouncementsView" type="number" min="0" max="100" value="8" required class="sf-input">
+              </div>
+
+              <div>
+                <label for="sim-discussion" class="sf-label" style="display:block;margin-bottom:6px;">
+                  Participación en Foros (Discussion)
+                </label>
+                <input id="sim-discussion" name="Discussion" type="number" min="0" max="100" value="12" required class="sf-input">
+              </div>
+
+              <div>
+                <label for="sim-absence" class="sf-label" style="display:block;margin-bottom:6px;">
+                  Días de Ausencia (StudentAbsenceDays)
+                </label>
+                <select id="sim-absence" name="StudentAbsenceDays" class="sf-input">
+                  <option value="Under-7">Menos de 7 días (Under-7)</option>
+                  <option value="Above-7" selected>Más de 7 días (Above-7)</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;">
+              <button type="submit" id="sim-submit-btn" class="sf-btn sf-btn-primary">
+                Generar Plan de Intervención
+              </button>
+            </div>
+          </form>
+
+          <!-- Resultado del Simulador -->
+          <div id="simulador-resultado" hidden aria-live="polite" class="sf-panel-gap">
+            <div id="simulador-estado-banner" class="sf-alert sf-alert-red" role="status">
+              <div style="display:flex;align-items:flex-start;gap:12px;flex:1;">
+                <div id="simulador-estado-icon" class="sf-alert__icon" aria-hidden="true">!</div>
+                <div>
+                  <p id="simulador-estado-label" class="sf-alert__label">Estado: CRÍTICO</p>
+                  <p id="simulador-estado-resumen" class="sf-alert__msg"></p>
+                </div>
+              </div>
+              <span id="simulador-motor-badge" class="sf-badge sf-badge-neutral">RAG Local</span>
+            </div>
+
+            <div class="sf-card" style="padding:24px;">
+              <h4 class="sf-h3" style="margin-bottom:12px;">Plan de Intervención Sugerido para el Docente</h4>
+              <ol id="simulador-plan-lista" style="padding-left:20px;display:flex;flex-direction:column;gap:10px;color:var(--sf-text-sm);font-size:0.9375rem;line-height:1.6;"></ol>
+              <pre id="simulador-plan-raw" style="margin-top:16px;padding:14px;border-radius:var(--sf-radius);background:var(--sf-bg);border:1px solid var(--sf-border);white-space:pre-wrap;font-size:0.8125rem;color:var(--sf-text-sm);"></pre>
+            </div>
           </div>
         </section>
 
@@ -995,6 +1081,110 @@
 
       updateGauge(37.50);
       readingModal.close();
+    });
+
+    // ==================== 7. SIMULADOR DE INTERVENCIÓN (RAG) ====================
+    const simuladorForm = document.getElementById("simulador-form");
+    const simSubmitBtn = document.getElementById("sim-submit-btn");
+    const simResultado = document.getElementById("simulador-resultado");
+    const simBanner = document.getElementById("simulador-estado-banner");
+    const simIcon = document.getElementById("simulador-estado-icon");
+    const simLabel = document.getElementById("simulador-estado-label");
+    const simResumen = document.getElementById("simulador-estado-resumen");
+    const simMotorBadge = document.getElementById("simulador-motor-badge");
+    const simPlanLista = document.getElementById("simulador-plan-lista");
+    const simPlanRaw = document.getElementById("simulador-plan-raw");
+
+    document.querySelectorAll(".sim-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("sim-raisedhands").value = btn.dataset.rh;
+        document.getElementById("sim-visited").value = btn.dataset.vr;
+        document.getElementById("sim-announcements").value = btn.dataset.av;
+        document.getElementById("sim-discussion").value = btn.dataset.di;
+        document.getElementById("sim-absence").value = btn.dataset.ab;
+      });
+    });
+
+    function aplicarEstiloEstado(estado) {
+      const norm = (estado || "").toUpperCase();
+      simLabel.textContent = `Estado: ${norm}`;
+      if (norm === "CRÍTICO") {
+        simBanner.className = "sf-alert sf-alert-red";
+        simIcon.textContent = "!";
+      } else if (norm === "PREVENTIVO") {
+        simBanner.className = "sf-alert sf-alert-amber";
+        simIcon.textContent = "⚠";
+      } else if (norm === "ÓPTIMO") {
+        simBanner.className = "sf-alert sf-alert-green";
+        simIcon.textContent = "✓";
+      } else {
+        simBanner.className = "sf-alert sf-alert-green";
+        simIcon.textContent = "ℹ";
+      }
+    }
+
+    function renderPlanPasos(textoPlan) {
+      simPlanLista.innerHTML = "";
+      const lineas = (textoPlan || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("•") || l.startsWith("-") || /^\d+\./.test(l));
+
+      const pasos = lineas.length ? lineas : [textoPlan];
+      pasos.forEach((paso) => {
+        const li = document.createElement("li");
+        li.textContent = paso.replace(/^[•\-]\s*/, "");
+        simPlanLista.appendChild(li);
+      });
+      simPlanRaw.textContent = textoPlan || "";
+    }
+
+    simuladorForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        raisedhands: Number(document.getElementById("sim-raisedhands").value),
+        VisITedResources: Number(document.getElementById("sim-visited").value),
+        AnnouncementsView: Number(document.getElementById("sim-announcements").value),
+        Discussion: Number(document.getElementById("sim-discussion").value),
+        StudentAbsenceDays: document.getElementById("sim-absence").value,
+      };
+
+      simSubmitBtn.disabled = true;
+      simSubmitBtn.textContent = "Generando plan...";
+
+      try {
+        const res = await fetch(`${API_BASE}/simulador/generar_plan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        aplicarEstiloEstado(data.estado);
+        simResumen.textContent =
+          `Índice de participación calculado: ${Number(data.indice_participacion).toFixed(2)}% · Ausencias: ${payload.StudentAbsenceDays}`;
+        simMotorBadge.textContent = data.motor || "RAG";
+        renderPlanPasos(data.plan_intervencion);
+        simResultado.hidden = false;
+      } catch {
+        const indice = (payload.raisedhands + payload.VisITedResources + payload.AnnouncementsView + payload.Discussion) / 4;
+        const altas = payload.StudentAbsenceDays === "Above-7";
+        const estado = (indice < 25 || (indice < 40 && altas))
+          ? "Crítico"
+          : (indice < 45 || altas) ? "Preventivo" : (indice >= 70 ? "Óptimo" : "Estable");
+        aplicarEstiloEstado(estado);
+        simResumen.textContent =
+          `Modo local (inicia python run.py para consultar el RAG en FastAPI). Índice: ${indice.toFixed(2)}%.`;
+        simMotorBadge.textContent = "Fallback Local";
+        renderPlanPasos(
+          "• Contactar al apoderado si existen más de 7 días de ausencia.\n• Asignar lectura guiada con micro-cuestionario en el LMS.\n• Fomentar participación gradual en clase y foros."
+        );
+        simResultado.hidden = false;
+      } finally {
+        simSubmitBtn.disabled = false;
+        simSubmitBtn.textContent = "Generar Plan de Intervención";
+      }
     });
   </script>
 </body>

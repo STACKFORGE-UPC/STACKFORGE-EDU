@@ -18,7 +18,6 @@ import logging
 import os
 import socket
 import socketserver
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -45,7 +44,6 @@ CARPETA_BACKEND = RAIZ_PROYECTO / "backend"
 CARPETA_FRONTEND = RAIZ_PROYECTO / "frontend"
 CARPETA_REPORTS  = RAIZ_PROYECTO / "reports"
 
-RUTA_DB         = CARPETA_DATA / "plataforma_educativa.db"
 RUTA_RAG_MODULE = CARPETA_BACKEND / "asistente_rag.py"
 
 PUERTO_BACKEND  = 8000
@@ -99,7 +97,10 @@ def _reindexar_rag() -> None:
             spec.loader.exec_module(modulo)  # type: ignore[arg-type]
             if hasattr(modulo, "ingestar_documentos_lms"):
                 modulo.ingestar_documentos_lms()
-                log.info("[RAG] ¡Asistente RAG actualizado correctamente!")
+                print(
+                    "[INFO] Detectado cambio en el contenido del LMS. "
+                    "Re-indexando la base de datos vectorial... ¡Asistente RAG actualizado!"
+                )
             else:
                 log.warning("[RAG] La función ingestar_documentos_lms() no fue encontrada.")
         except Exception as exc:  # pylint: disable=broad-except
@@ -162,29 +163,31 @@ def iniciar_vigilante() -> None:
 # C. HELPERS
 # ===========================================================================
 def verificar_entorno() -> None:
-    """Verifica carpetas e inicializa la base de datos si no existe."""
+    """Verifica carpetas e inicializa la base de datos PostgreSQL si está disponible."""
     for carpeta in (CARPETA_DATA, CARPETA_BACKEND, CARPETA_FRONTEND, CARPETA_REPORTS):
         carpeta.mkdir(parents=True, exist_ok=True)
 
-    db_valida = False
-    if RUTA_DB.exists():
-        try:
-            with sqlite3.connect(RUTA_DB) as conn:
-                existe = conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alumnos';"
-                ).fetchone()
-                db_valida = existe is not None
-        except sqlite3.Error:
-            db_valida = False
-
-    if not db_valida:
-        log.info("[1/4] Base de datos no inicializada. Ejecutando inicializar_db.py ...")
-        subprocess.run(
-            [sys.executable, str(CARPETA_BACKEND / "inicializar_db.py")],
-            check=True,
+    try:
+        sys.path.insert(0, str(CARPETA_BACKEND))
+        from db_config import conectar_postgres  # type: ignore[import-not-found]
+        with conectar_postgres() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT to_regclass('alumnos');")
+                existe = cur.fetchone()[0] is not None
+        if not existe:
+            log.info("[1/4] Tablas no encontradas en PostgreSQL. Ejecutando inicializar_db.py ...")
+            subprocess.run(
+                [sys.executable, str(CARPETA_BACKEND / "inicializar_db.py")],
+                check=True,
+            )
+        else:
+            log.info("[1/4] Estructura y base de datos PostgreSQL verificadas.")
+    except Exception as exc:  # pylint: disable=broad-except
+        log.warning(
+            "[1/4] Carpetas verificadas. PostgreSQL no disponible aún (%s). "
+            "Configura .env para usar la base de datos en producción.",
+            exc,
         )
-    else:
-        log.info("[1/4] Estructura y base de datos verificadas (%s).", RUTA_DB.name)
 
 
 def esperar_puerto(host: str, puerto: int, timeout: float = 12.0) -> bool:

@@ -4,6 +4,9 @@
  * Importa sobre styles.css (Tailwind base) o úsalo independiente.
  */
 
+/* Importar Inter desde Google Fonts si hay conexión; fallback al stack del sistema */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
 /* =========================================================
    1. VARIABLES DE DISEÑO (Custom Properties)
    ========================================================= */
@@ -96,9 +99,6 @@ body {
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
-
-/* Importar Inter desde Google Fonts si hay conexión; fallback al stack del sistema */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 /* =========================================================
    3. TIPOGRAFÍA JERÁRQUICA

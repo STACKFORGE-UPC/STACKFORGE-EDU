@@ -70,51 +70,34 @@ PG_SCHEMA = os.environ.get("DB_SCHEMA", "public")
 # ---------------------------------------------------------------------------
 DDL_ALUMNOS = f"""
 CREATE TABLE IF NOT EXISTS {PG_SCHEMA}.alumnos (
-    alumno_id               VARCHAR(10)    PRIMARY KEY,
-    "NationalITy"           VARCHAR(60),
-    "PlaceofBirth"          VARCHAR(60),
-    "StageID"               VARCHAR(30),
-    "GradeID"               VARCHAR(10),
-    "SectionID"             VARCHAR(5),
-    "Topic"                 VARCHAR(60),
-    "Semester"              VARCHAR(5),
-    "Relation"              VARCHAR(20),
-    "raisedhands"           SMALLINT,
-    "VisITedResources"      SMALLINT,
-    "AnnouncementsView"     SMALLINT,
-    "Discussion"            SMALLINT,
-    "ParentAnsweringSurvey" VARCHAR(5),
-    "ParentschoolSatisfaction" VARCHAR(10),
-    "StudentAbsenceDays"    VARCHAR(10),
-    "Class"                 CHAR(1),
-    indice_participacion    NUMERIC(7,4),
-    faltas_mas_7            VARCHAR(5)
+    alumno_id               VARCHAR(20)    PRIMARY KEY,
+    StageID                 VARCHAR(30)    NOT NULL,
+    GradeID                 VARCHAR(20)    NOT NULL,
+    Topic                   VARCHAR(60)    NOT NULL
 );
 """
 
 DDL_INTENTOS = f"""
 CREATE TABLE IF NOT EXISTS {PG_SCHEMA}.intentos_lectura (
     id                  SERIAL          PRIMARY KEY,
-    alumno_id           VARCHAR(10)     NOT NULL
+    alumno_id           VARCHAR(20)     NOT NULL
                             REFERENCES {PG_SCHEMA}.alumnos(alumno_id)
                             ON DELETE CASCADE,
     tema                VARCHAR(100)    NOT NULL,
+    numero_intento      INTEGER         NOT NULL DEFAULT 1,
     respuesta_correcta  BOOLEAN         NOT NULL,
-    numero_intento      SMALLINT        NOT NULL DEFAULT 1,
-    creado_en           TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    fecha_hora          TIMESTAMP       NOT NULL DEFAULT NOW()
 );
 """
 
 DDL_RECURSOS = f"""
 CREATE TABLE IF NOT EXISTS {PG_SCHEMA}.estado_recursos (
-    id          SERIAL       PRIMARY KEY,
-    alumno_id   VARCHAR(10)  NOT NULL
-                    REFERENCES {PG_SCHEMA}.alumnos(alumno_id)
-                    ON DELETE CASCADE,
-    tema        VARCHAR(100) NOT NULL,
-    completado  BOOLEAN      NOT NULL DEFAULT FALSE,
-    marcado_en  TIMESTAMP WITH TIME ZONE,
-    UNIQUE (alumno_id, tema)
+    alumno_id     VARCHAR(20)  NOT NULL
+                      REFERENCES {PG_SCHEMA}.alumnos(alumno_id)
+                      ON DELETE CASCADE,
+    tema          VARCHAR(100) NOT NULL,
+    marcado_leido BOOLEAN      NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (alumno_id, tema)
 );
 """
 
@@ -238,11 +221,18 @@ def migrar() -> None:
         # 4. Transferir datos (alumnos primero por las FK)
         print("\n[4/4] Transfiriendo datos...")
 
-        # Limpiar columnas extra que no están en el DDL (ej. id autoincrement de SQLite)
+        # Limpiar columnas autoincrement de SQLite y normalizar tipos BOOLEAN/TIMESTAMP
         if "id" in df_intentos.columns:
             df_intentos = df_intentos.drop(columns=["id"])
-        if "id" in df_recursos.columns:
-            df_recursos = df_recursos.drop(columns=["id"])
+        if "respuesta_correcta" in df_intentos.columns:
+            df_intentos["respuesta_correcta"] = df_intentos["respuesta_correcta"].astype(bool)
+        if "marcado_leido" in df_recursos.columns:
+            df_recursos["marcado_leido"] = df_recursos["marcado_leido"].astype(bool)
+
+        # Normalizar nombres de columnas sin comillas a minúsculas en PostgreSQL
+        df_alumnos.columns = [c.lower() for c in df_alumnos.columns]
+        df_intentos.columns = [c.lower() for c in df_intentos.columns]
+        df_recursos.columns = [c.lower() for c in df_recursos.columns]
 
         _insertar_dataframe(cur, df_alumnos,  "alumnos",  modo="upsert_alumno_id")
         _insertar_dataframe(cur, df_intentos, "intentos_lectura", modo="ignore")
