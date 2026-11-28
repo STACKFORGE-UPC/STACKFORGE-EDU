@@ -1,0 +1,154 @@
+import csv
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from analisis_academico import calcular_temas_a_repasar
+from inicializar_db import (
+    inicializar_base_datos,
+    puede_marcar_leido,
+    registrar_intento,
+)
+
+RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
+CARPETA_DATA = RAIZ_PROYECTO / "data"
+RUTA_CSV = CARPETA_DATA / "xAPI-Edu-Data_enriched.csv"
+RUTA_DB = CARPETA_DATA / "plataforma_educativa.db"
+
+# Respuestas correctas esperadas por tema (alineado con recurso_lectura.html)
+RESPUESTAS_CORRECTAS: dict[str, str] = {
+    "IT": "b",
+    "default": "b",
+}
+
+app = FastAPI(
+    title="API Plataforma Educativa STACKFORGE",
+    description="Endpoints para analítica docente y registro de micro-cuestionarios.",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+for carpeta, ruta_mount in [
+    ("frontend", RAIZ_PROYECTO / "frontend"),
+    ("reports", RAIZ_PROYECTO / "reports"),
+    ("data", CARPETA_DATA),
+]:
+    if ruta_mount.exists():
+        app.mount(f"/{carpeta}", StaticFiles(directory=str(ruta_mount)), name=carpeta)
+
+
+class IntentoLecturaRequest(BaseModel):
+    alumno_id: str = Field(..., min_length=1, examples=["A001"])
+    tema: str = Field(..., min_length=1, examples=["IT"])
+    respuesta: str = Field(..., min_length=1, examples=["b"])
+
+
+@app.on_event("startup")
+def asegurar_base_datos() -> None:
+    """Garantiza que la base de datos SQLite esté inicializada al arrancar."""
+    if not RUTA_DB.exists():
+        inicializar_base_datos(RUTA_CSV, RUTA_DB)
+
+
+@app.get("/alumnos/riesgo")
+def obtener_alumnos_en_riesgo() -> dict[str, Any]:
+    """Devuelve la lista de alumnos con indice_participacion < 25%."""
+    alumnos_riesgo: list[dict[str, Any]] = []
+
+    with open(RUTA_CSV, mode="r", encoding="utf-8", newline="") as archivo:
+        lector = csv.DictReader(archivo)
+        for fila in lector:
+            indice = float(fila["indice_participacion"])
+            if indice < 25:
+                alumnos_riesgo.append(
+                    {
+                        "alumno_id": fila["alumno_id"],
+                        "StageID": fila["StageID"],
+                        "GradeID": fila["GradeID"],
+                        "Topic": fila["Topic"],
+                        "VisITedResources": int(fila["VisITedResources"]),
+                        "indice_participacion": indice,
+                        "faltas_mas_7": fila["faltas_mas_7"],
+                        "Class": fila["Class"],
+                    }
+                )
+
+    return {
+        "total": len(alumnos_riesgo),
+        "alumnos": alumnos_riesgo,
+    }
+
+
+@app.get("/reporte/temas")
+def obtener_reporte_temas() -> dict[str, Any]:
+    """Devuelve el ranking de asignaturas críticas ordenado de menor a mayor."""
+    tabla = calcular_temas_a_repasar(RUTA_CSV)
+    return {
+        "total_temas": len(tabla),
+        "temas": tabla.to_dict(orient="records"),
+    }
+
+
+@app.post("/lectura/registrar_intento")
+def registrar_intento_lectura(payload: IntentoLecturaRequest) -> dict[str, Any]:
+    """
+    Valida la respuesta enviada desde el frontend, registra el intento en SQLite
+    e indica si se habilita el botón 'Marcar como leído'.
+    """
+    respuesta_esperada = RESPUESTAS_CORRECTAS.get(
+        payload.tema, RESPUESTAS_CORRECTAS["default"]
+    )
+    es_correcta = payload.respuesta.strip().lower() == respuesta_esperada.lower()
+
+    try:
+        intento = registrar_intento(
+            alumno_id=payload.alumno_id.strip(),
+            tema=payload.tema.strip(),
+            respuesta_correcta=es_correcta,
+            ruta_db=RUTA_DB,
+        )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"El alumno '{payload.alumno_id}' no existe en la base de datos.",
+        ) from exc
+
+    habilitar = puede_marcar_leido(
+        alumno_id=payload.alumno_id.strip(),
+        tema=payload.tema.strip(),
+        ruta_db=RUTA_DB,
+    )
+
+    mensaje = (
+        "Respuesta correcta. Botón 'Marcar como leído' habilitado."
+        if habilitar
+        else "Respuesta incorrecta. Revisa la lectura e inténtalo de nuevo."
+    )
+
+    return {
+        "alumno_id": payload.alumno_id.strip(),
+        "tema": payload.tema.strip(),
+        "respuesta_correcta": es_correcta,
+        "numero_intento": intento["numero_intento"],
+        "habilitar_marcar_leido": habilitar,
+        "mensaje": mensaje,
+        "intento": intento,
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("servidor_api:app", host="127.0.0.1", port=8000, reload=True)
